@@ -1,0 +1,22 @@
+{
+  "eventId": "ev-6c196664-ef4a-4c11-83ed-b932da1e5a95",
+  "timeUnixNano": "1790899200000000000",
+  "instanceId": "9fb15116-8d2b-4f1d-bc08-e5570928136f",
+  "findingId": "finding-555321b3086c32e527cfd1f07854e1c8a81c848704d399c3124865fb4e734180",
+  "fingerprintVersion": 1,
+  "rule": "sql_injection",
+  "precision": "exact",
+  "sink": {
+    "function": "java.sql.Statement.executeQuery",
+    "role": "sql_template",
+    "location": "example.Orders#find(Orders.java:42)"
+  },
+  "attackEvidence": {
+    "status": "unknown",
+    "reason": "analysis_unavailable"
+  },
+  "coverage": {
+    "evidenceSampled": false,
+    "collectionComplete": true
+  }
+}

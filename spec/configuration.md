@@ -22,10 +22,15 @@ Rules:
 - Implementations may add bounded tuning settings in their own repository. Such settings are not
   cross-language contract merely because they use the `beacon.security.*` prefix.
 
-Transport, authentication, resource identity, sampling, TLS, compression, and Collector endpoints
-reuse OpenTelemetry configuration such as `OTEL_EXPORTER_OTLP_*`, `OTEL_LOGS_EXPORTER`, and
-`OTEL_RESOURCE_ATTRIBUTES`. Beacon Security must not create duplicate transport or service-name
-settings.
+The legacy log-based producer binding reuses OpenTelemetry transport, authentication, sampling, and
+Collector configuration such as `OTEL_EXPORTER_OTLP_*` and `OTEL_LOGS_EXPORTER`. In that binding,
+Beacon Security does not create duplicate transport or service-name settings.
+
+The [Security wire protocol](security/wire-protocol.md) does not use the OTLP Logs transport. Its
+canonical producer settings use `beacon.security.exporter.*`,
+`beacon.security.findings.exporter.*`, and `beacon.security.sbom.exporter.*` as defined in that
+document. Service identity still reuses `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`, and the
+SDK resource; the new protocol MUST NOT introduce a second service-name setting.
 
 The former `security.*` properties and `SECURITY_*` environment variables are not aliases in this
 contract. Implementations not publicly released before this baseline should fail closed or ignore

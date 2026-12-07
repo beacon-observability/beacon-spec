@@ -6,6 +6,7 @@ This repository is the authoritative source for shared Beacon specifications and
 | --- | --- |
 | Profiling | [Service identity and receiver grouping](spec/profiling-service-identity.md) |
 | Security | [Events, log binding, identity, configuration, runtime SBOM, schemas, and conformance vectors](SECURITY-SPEC.md) |
+| Security wire protocol | [gRPC and HTTP/protobuf ingest, event model, and receiver contract](spec/security/wire-protocol.md) |
 
 For installation, configuration, and troubleshooting, see the [Beacon documentation](https://beacon-observability.github.io/docs/). Implementation, validation, and release support are owned by the corresponding component repositories.
 
