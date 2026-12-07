@@ -19,3 +19,11 @@ jobs:
           node-version: 24
       - run: buf lint
       - run: node scripts/check.mjs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/requirements-security-wire-vectors.txt
+      - name: Check offline protobuf vectors and semantic scenarios
+        run: python scripts/generate-security-wire-vectors.py --check
+      - name: Test conformance-check failure detection
+        run: python scripts/test-security-wire-vectors.py

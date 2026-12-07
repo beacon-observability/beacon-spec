@@ -40,12 +40,23 @@ succeeded.
 | `fingerprint_version` | Yes | `1`. |
 | `rule` | Yes | Open vocabulary; canonical values are documented below. |
 | `precision` | SHOULD | Retained flow precision, for example `exact`. |
+| `attack_evidence` | Yes | Present message with a valid, non-empty status. |
+| `sink` | Yes | Present message; it may be empty when details are unavailable. |
+| `coverage` | Yes | Present message even when all scalar values are defaults. |
 
 Canonical rule values are `sql_injection`, `command_injection`,
 `command_execution`, `ssrf`, `http_request_input`, and `path_traversal`.
 Implementations MUST document the rules they actually emit.
 
 ### Attack evidence
+
+Every Finding MUST carry `attack_evidence` and its non-empty `status`.
+These are semantic requirements: proto3 can serialize an absent message or an
+empty string, but that does not make the finding valid. Producers MUST validate
+the modeled event before network delivery. When analysis is unavailable, they
+MUST generate `unknown`; the standard reason for that case is
+`analysis_unavailable`. Explicit invalid statuses MUST NOT be silently converted
+into a different assessment.
 
 `attack_evidence.status` is one of:
 
@@ -55,8 +66,10 @@ Implementations MUST document the rules they actually emit.
 | `no_evidence` | Supported analysis found no attack evidence. This is not a safety verdict. |
 | `suspected` | Supported analysis found a possible attack feature. This is not proof of exploit success. |
 
-`attack_evidence.reason` is a bounded machine-readable explanation. It MUST NOT
-contain raw request values.
+`attack_evidence.reason` is a bounded machine-readable string. It MUST NOT
+contain raw request values. The empty string is valid when no reason is known;
+an absent proto3 scalar has that same meaning. This does not relax the required
+message or status. SBOM snapshots do not carry attack evidence.
 
 By default, producers do not export findings with status `no_evidence`.
 `unknown` and `suspected` remain eligible. Filtering happens before queue
@@ -84,6 +97,9 @@ guarantee that the backend retained the trace.
 `name`, `version`, `identity_hash`, and optional `artifact_sha256`.
 `identity_hash` is a metadata deduplication key. `artifact_sha256` is the digest
 of an actual observed artifact and is not a synthetic metadata digest.
+Dependency names MUST be non-empty. An unknown version is the empty string;
+producers MUST NOT invent a version. Optional identity/artifact hash absence is
+different from an explicitly present empty string.
 
 ### Evidence
 
@@ -136,7 +152,7 @@ process.
 | `uptime_ms` | SHOULD | Process uptime at collection start; absence means unknown. |
 | `part_index`, `part_count` | Conditional | Absent for a single-part snapshot. |
 | `dependencies` | Yes | Complete dependency list for this part. |
-| `snapshot_hash` | SHOULD | Stable SHA-256 of the canonical dependency list. |
+| `snapshot_hash` | Yes | Lowercase SHA-256 of the full canonical dependency list. |
 
 `part_index` is zero-based. `part_count` MUST be at least 2 when present. Both
 fields MUST be supplied together.
@@ -179,6 +195,25 @@ collection.
 Each part retains every dependency exactly once across the collection. The
 `snapshot_hash` is computed over the complete canonical dependency list and is
 identical across parts.
+
+The exact, language-independent byte algorithm and edge cases are normative in
+[snapshot-hash.md](snapshot-hash.md). It includes empty versions, optional-field
+presence, JSON escaping, Unicode ordering, and the complete empty snapshot.
+
+## Protobuf presence and Resource values
+
+Consumers MUST preserve optional zero values (`part_index=0`, `uptime_ms=0`,
+`parent_id=0`, `value_length=0`, `end=0`) separately from absence. Proto3 default
+scalars such as `coverage.evidence_sampled=false` remain meaningful even when
+not encoded. Do not drop the required `sink` or `coverage` message just because
+all its children have default values.
+
+Resource and scope attributes retain their declared value kinds. An empty
+`AttributeValue` in an array occupies a position and MUST NOT be removed or
+shift later elements. Service identity comes from the SDK Resource, not
+ProducerInfo or a second Security-specific service setting. Runtime process
+`instance_id`, per-occurrence `event_id`, and stable `finding_id` remain separate
+identities; an SDK `service.instance.id` is not a substitute for an event ID.
 
 ## Fingerprint
 

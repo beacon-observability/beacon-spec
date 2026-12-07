@@ -20,10 +20,14 @@ A receiver MUST validate:
 - `finding_id` is present for findings;
 - `fingerprint_version` is `1`;
 - `sink` and `coverage` are present for findings;
+- `attack_evidence` is present and its status is exactly `unknown`,
+  `no_evidence`, or `suspected` (missing/empty/other values are invalid);
 - all findings in one request share the same `instance_id`;
 - `collection_id` is present for SBOM snapshots;
 - `part_index` and `part_count` are either both present or both absent;
 - `part_count` is at least 2 when present;
+- `part_index` is in `[0, part_count)`;
+- `snapshot_hash` is a lowercase SHA-256 digest of the full canonical inventory;
 - dependency entries use the `Component` shape;
 - strings are valid UTF-8 and within configured field limits.
 
@@ -35,6 +39,12 @@ A receiver SHOULD reject the whole request with `INVALID_ARGUMENT` or HTTP 400
 when the request itself is malformed. Per-event semantic errors SHOULD be
 reported through `partial_success` so valid events in the same batch are not
 discarded.
+
+Missing or invalid required finding attack evidence MUST receive a nonretryable
+`invalid_event` per-event rejection. Receivers MUST NOT guess `no_evidence` or
+`suspected`, and MUST NOT turn a malformed network event into an apparently
+valid assessment. Unavailable analysis is represented by the producer as an
+explicit `unknown` before transmission.
 
 ## Idempotency
 
@@ -73,6 +83,8 @@ A receiver MUST:
   `started_at_unix_nano`, and `uptime_ms`;
 - verify that `part_index` values are unique and cover the complete range;
 - verify that `snapshot_hash` is identical across parts of the same collection;
+- after assembly, recompute it using [snapshot-hash.md](snapshot-hash.md) and
+  reject a mismatch without replacing the previous inventory;
 - assemble dependencies exactly once;
 - replace the previous inventory only after every part is present;
 - leave the previous inventory intact when parts are missing;
@@ -83,6 +95,13 @@ A receiver MUST:
 A receiver MUST NOT treat a single missing part as an empty or incomplete
 inventory.
 
+For a single-part collection, the part key is logical index zero even though
+both part fields are absent. All parts MUST also agree on part count and on the
+presence as well as the values of optional start/uptime fields. Conflicting
+content at an existing part index MUST NOT be appended twice or replace a
+previous valid inventory. Temporary assemblies MUST have documented bounded
+size and expiry; expiry leaves the last complete inventory intact.
+
 ## Partial success
 
 A receiver SHOULD return `PartialSuccess` with per-event rejections:
@@ -92,6 +111,13 @@ A receiver SHOULD return `PartialSuccess` with per-event rejections:
   retryable, and a bounded message;
 - `retry_after_ms` is a hint for retryable rejections;
 - an absent `partial_success` means every event was accepted.
+
+`rejected_events` MUST equal the length of `rejected`. Rejected IDs MUST be
+unique and belong to the current request. Do not use only an aggregate rejection
+count when the producer needs per-event retry decisions. A receiver may
+acknowledge an identical duplicate or reject it with nonretryable `duplicate`;
+either outcome MUST be idempotent. A well-formed receiver reply is processing
+evidence, not a backend ingestion assertion.
 
 Codes SHOULD be stable across receiver versions. Recommended codes include
 `invalid_event`, `too_large`, `duplicate`, `quota_exceeded`, and
