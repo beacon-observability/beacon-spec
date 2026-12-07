@@ -39,7 +39,14 @@ for (const vector of manifest.vectors) {
   assert.deepEqual(rejected, expected, `semantic validity: ${vector.name}`);
   assert.equal(vector.valid, rejected.length === 0, vector.name);
   const ids = request.findings?.map((finding) => finding.event_id ?? '') ?? [request.snapshot.event_id];
-  assert.ok(partialDecision(ids, response).valid, `response consistency: ${vector.name}`);
+  const decision = partialDecision(ids, response);
+  assert.ok(decision.valid, `response consistency: ${vector.name}`);
+  // This fresh receiver rejects semantically invalid events, not transient
+  // delivery failures. Validate policy as well as the rejected IDs/count.
+  assert.deepEqual(decision.retry_event_ids, [], `rejection policy: ${vector.name}`);
+  for (const row of response.partial_success?.rejected ?? []) {
+    assert.equal(row.code, 'invalid_event', `rejection policy: ${vector.name}`);
+  }
   requests.set(vector.name, request);
 }
 const hashes = load(`${vectorRoot}/snapshot-hash-v1.json`);

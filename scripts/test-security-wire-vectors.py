@@ -67,6 +67,73 @@ class WireCheckRegressionTests(unittest.TestCase):
         )
         self.rejects("semantic validity: finding-minimal")
 
+    def test_null_required_messages_in_examples_are_rejected(self) -> None:
+        path = self.root / "examples/wire-v1/finding-full.json"
+        original = json.loads(path.read_text(encoding="utf-8"))
+        for field in ("sink", "coverage", "attackEvidence"):
+            with self.subTest(field=field):
+                document = dict(original)
+                document[field] = None
+                path.write_text(json.dumps(document), encoding="utf-8")
+                self.rejects("wire example: finding-full")
+
+    def test_required_messages_must_be_objects_but_may_be_empty(self) -> None:
+        path = self.root / "examples/wire-v1/finding-full.json"
+        original = json.loads(path.read_text(encoding="utf-8"))
+        for field in ("sink", "coverage"):
+            for value in ([], "present", 1, False, {}):
+                with self.subTest(field=field, value=value):
+                    document = dict(original)
+                    document[field] = value
+                    path.write_text(json.dumps(document), encoding="utf-8")
+                    if isinstance(value, dict):
+                        subprocess.run(
+                            ["node", "scripts/check-security-wire.mjs"],
+                            cwd=self.root,
+                            check=True,
+                            capture_output=True,
+                        )
+                    else:
+                        self.rejects("wire example: finding-full")
+
+    def test_null_required_messages_in_vectors_are_rejected(self) -> None:
+        name = "finding-minimal/request.json"
+        path = self.root / VECTOR_PATH / name
+        original = path.read_text(encoding="utf-8")
+        for field in ("sink", "coverage", "attack_evidence"):
+            with self.subTest(field=field):
+                path.write_text(original, encoding="utf-8")
+                self.mutate_json(
+                    name, lambda value: value["findings"][0].update({field: None})
+                )
+                self.rejects("semantic validity: finding-minimal")
+
+    def test_negative_response_rejection_policy_is_checked(self) -> None:
+        manifest = json.loads(
+            (self.root / VECTOR_PATH / "manifest.json").read_text(encoding="utf-8")
+        )
+        for vector in manifest["vectors"]:
+            if vector["valid"]:
+                continue
+            name = f"{vector['name']}/response.json"
+            path = self.root / VECTOR_PATH / name
+            original = path.read_text(encoding="utf-8")
+            for change in (
+                {"retryable": True},
+                {"code": "quota_exceeded"},
+                {"code": ""},
+            ):
+                with self.subTest(vector=vector["name"], change=change):
+                    path.write_text(original, encoding="utf-8")
+                    self.mutate_json(
+                        name,
+                        lambda value: value["partial_success"]["rejected"][0].update(
+                            change
+                        ),
+                    )
+                    self.rejects(f"rejection policy: {vector['name']}")
+            path.write_text(original, encoding="utf-8")
+
     def test_wrong_hash_is_detected(self) -> None:
         self.mutate_json(
             "snapshot-hash-v1.json",

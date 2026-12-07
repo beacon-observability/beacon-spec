@@ -41,6 +41,8 @@ function positiveInt64(value) {
 }
 
 const nonempty = (value) => typeof value === 'string' && value.length > 0;
+// ProtoJSON null means unset, whereas {} is a present, empty message.
+const messagePresent = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const componentValid = (value) => nonempty(value.name) &&
   typeof (value.version ?? '') === 'string' &&
   ['identity_hash', 'artifact_sha256'].every((key) => !has(value, key) || typeof value[key] === 'string');
@@ -55,8 +57,8 @@ export function findingValid(finding) {
   return nonempty(finding.event_id) && positiveInt64(finding.time_unix_nano ?? 0) &&
     nonempty(finding.instance_id) && nonempty(finding.finding_id) &&
     finding.fingerprint_version === 1 && nonempty(finding.rule) &&
-    has(finding, 'sink') && has(finding, 'coverage') &&
-    has(finding, 'attack_evidence') && statuses.has(finding.attack_evidence?.status) &&
+    messagePresent(finding.sink) && messagePresent(finding.coverage) &&
+    messagePresent(finding.attack_evidence) && statuses.has(finding.attack_evidence.status) &&
     typeof (finding.attack_evidence.reason ?? '') === 'string' &&
     (!finding.component || componentValid(finding.component)) &&
     (!trace.trace_id || /^[0-9a-f]{32}$/.test(trace.trace_id)) &&
