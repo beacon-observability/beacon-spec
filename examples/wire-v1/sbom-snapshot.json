@@ -1,0 +1,16 @@
+{
+  "eventId": "inventory-7f1d6f9f4d2d4d6c95e4d7a3b5c0a1e2",
+  "collectionId": "9b1d7d1e-3f4a-4e4e-9c3a-8f2b7e6d5c4b",
+  "timeUnixNano": "1790900400000000000",
+  "instanceId": "9fb15116-8d2b-4f1d-bc08-e5570928136f",
+  "startedAtUnixNano": "1790899200000000000",
+  "uptimeMs": "1200000",
+  "dependencies": [
+    {
+      "name": "org.example:orders-core",
+      "version": "1.2.3",
+      "identityHash": "b783176a5feb4aafd51a712235824a9c"
+    }
+  ],
+  "snapshotHash": "d2f0b6d5f4f0c3b2a1d0e9f8c7b6a5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8"
+}

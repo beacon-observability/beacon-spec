@@ -13,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: bufbuild/buf-setup-action@v1
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - run: buf lint
       - run: node scripts/check.mjs

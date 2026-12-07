@@ -1,0 +1,69 @@
+{
+  "eventId": "ev-6c196664-ef4a-4c11-83ed-b932da1e5a95",
+  "timeUnixNano": "1790899200000000000",
+  "instanceId": "9fb15116-8d2b-4f1d-bc08-e5570928136f",
+  "findingId": "finding-555321b3086c32e527cfd1f07854e1c8a81c848704d399c3124865fb4e734180",
+  "fingerprintVersion": 1,
+  "rule": "sql_injection",
+  "precision": "exact",
+  "attackEvidence": {
+    "status": "no_evidence",
+    "reason": "sql_data_only"
+  },
+  "request": {
+    "method": "GET",
+    "route": "/orders",
+    "statusCode": 200
+  },
+  "sink": {
+    "function": "java.sql.Statement.executeQuery",
+    "role": "sql_template",
+    "location": "example.Orders#find(Orders.java:42)"
+  },
+  "component": {
+    "name": "org.example:orders-core",
+    "version": "1.2.3",
+    "identityHash": "b783176a5feb4aafd51a712235824a9c"
+  },
+  "trace": {
+    "traceId": "0123456789abcdef0123456789abcdef",
+    "spanId": "fedcba9876543210",
+    "traceFlags": 1
+  },
+  "evidence": {
+    "sources": [
+      {
+        "id": "src-1",
+        "type": "http.request.parameter",
+        "name": "customer",
+        "location": "example.http.Request.getParameter",
+        "valueType": "string",
+        "valueLength": 5
+      }
+    ],
+    "propagation": [
+      {
+        "id": 1,
+        "sourceId": "src-1",
+        "operation": "source",
+        "location": "example.http.Request.getParameter"
+      }
+    ],
+    "ranges": [
+      {
+        "sourceId": "src-1",
+        "start": "46",
+        "end": "51",
+        "exact": true,
+        "unit": "utf16_code_unit"
+      }
+    ],
+    "stack": [
+      "example.Orders.find(Orders.java:42)"
+    ]
+  },
+  "coverage": {
+    "evidenceSampled": true,
+    "collectionComplete": true
+  }
+}

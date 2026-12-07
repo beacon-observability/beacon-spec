@@ -14,7 +14,7 @@ fingerprint version 1 and the Beacon namespace. V2 is a breaking wire-format upd
 examples, and vectors remain available unchanged. Neither version provides aliases for former
 SecurityContext packages, `security.*` configuration, or the `security_context` event source.
 
-The producer contract exports a compact, single-line v2 JSON Body, moving event
+The current log-based producer contract exports a compact, single-line v2 JSON Body, moving event
 time to native `time_unix_nano` and the occurrence ID to LogRecord
 `attributes.event_id`. The Body omits `observed_at` and `occurrence_id`; all other
 fields and nesting remain unchanged. `source` retains its existing Body and
@@ -25,6 +25,13 @@ its invocation correlation semantics. Runtime support, pinned contract revisions
 owned by each language repository. Published release evidence is not certification that every
 implementation passes every conformance vector, or that a backend accepts its data.
 
+The repository also defines a next-generation [Security wire protocol](spec/security/wire-protocol.md)
+for new producers and receivers. It uses typed protobuf messages and independent gRPC and
+HTTP/protobuf bindings. It intentionally does not reuse the OTLP Logs binding and does not
+guarantee wire compatibility with it. The protobuf package is the source of truth for the new
+protocol; the historical JSON schemas and log binding remain available for existing records and
+implementations.
+
 | Implementation | Released runtime evidence |
 | --- | --- |
 | Java | [Beacon Java 1.3.4](https://github.com/beacon-observability/beacon-java/releases/tag/v1.3.4): schema v2, fingerprint v1, default `no_evidence` filtering with an opt-in export switch. |
@@ -34,7 +41,14 @@ implementation passes every conformance vector, or that a backend accepts its da
 
 ## Contract layout
 
-- [Security log binding](spec/log-record-binding.md) — current producer export contract.
+- [Security wire protocol](spec/security/wire-protocol.md) — gRPC and HTTP/protobuf ingest,
+  message families, configuration, and conformance.
+- [Security event model](spec/security/event-model.md) — finding and runtime SBOM semantics for
+  the new protocol.
+- [Security receiver contract](spec/security/receiver-contract.md) — validation, idempotency,
+  partial success, and SBOM assembly.
+- [Protobuf definitions](proto/beacon/security/v1) — source of truth for the new wire contract.
+- [Security log binding](spec/log-record-binding.md) — existing producer export contract.
 - [Security SIEM profile v1](spec/siem-fields-v1.md) — downstream field mapping reference
   with fifteen base fields plus process/trace correlation. Includes a [JSON Schema](schemas/beacon-security-siem-v1.schema.json),
   [examples](examples/siem/), and [reference vectors](test-vectors/siem-v1.json).
@@ -59,7 +73,8 @@ node scripts/check.mjs
 An implementation must:
 
 1. pin an immutable commit from this repository;
-2. expose its implemented schema and fingerprint versions in build or artifact provenance;
+2. expose its implemented wire profile, schema, and fingerprint versions in build or artifact
+   provenance;
 3. pass the conformance vectors it claims;
 4. document language-specific coverage, configuration bindings, performance evidence, and known
    gaps in its own repository;
