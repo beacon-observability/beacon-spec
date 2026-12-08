@@ -1,0 +1,4 @@
+# Development-only reference compiler; never a producer runtime dependency.
+grpcio-tools==1.78.0
+grpcio==1.78.0
+protobuf==6.33.6

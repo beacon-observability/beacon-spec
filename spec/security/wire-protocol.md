@@ -188,8 +188,10 @@ The protocol is bounded best effort.
 - On shutdown, producers SHOULD flush until their configured deadline, then drop
   remaining events and report loss through local diagnostics.
 
-Delivery is at-least-once from the producer perspective. Receivers MUST make
-processing idempotent by `event_id`. For SBOM, the idempotency key is
+Retries can deliver a record more than once, while admission, retry exhaustion,
+or shutdown can lose it. This bounded best-effort protocol does not guarantee
+at-least-once delivery. Receivers MUST make processing idempotent by `event_id`.
+For SBOM, the idempotency key is
 `instance_id`, `collection_id`, and `part_index`.
 
 An accepted request means the receiver accepted the request for processing. It
@@ -219,6 +221,18 @@ Producers MUST:
 - use exponential backoff with jitter;
 - cap retry attempts and elapsed retry time;
 - keep `event_id` unchanged for a retried event.
+
+The total elapsed retry budget and each attempt deadline include connection
+setup, TLS, sending, response headers, and response body consumption. A peer
+that trickles bytes MUST NOT reset that budget. Shutdown MUST stop new attempts
+and retry waits within the caller's deadline and account for each abandoned
+queued or in-flight event once. If an OS operation such as DNS cannot be
+cancelled, the component MUST document that limit, bound caller shutdown, and
+prevent an expired operation from sending a late request.
+
+An invalid PartialSuccess (mismatched count, duplicate IDs, or IDs outside the
+request) MUST NOT be treated as successful delivery. Only explicitly retryable
+per-event failures are eligible for per-event retry.
 
 Receivers SHOULD return stable rejection codes such as `invalid_event`,
 `too_large`, `duplicate`, `quota_exceeded`, and `unsupported_field`.
@@ -254,6 +268,7 @@ transport; they do not reuse the OTLP Logs exporter settings.
 | `beacon.security.exporter.tls.cert_file` | `BEACON_SECURITY_EXPORTER_TLS_CERT_FILE` | unset | Client certificate for mutual TLS. |
 | `beacon.security.exporter.tls.key_file` | `BEACON_SECURITY_EXPORTER_TLS_KEY_FILE` | unset | Client private key for mutual TLS. |
 | `beacon.security.exporter.retry.max_attempts` | `BEACON_SECURITY_EXPORTER_RETRY_MAX_ATTEMPTS` | `5` | Maximum attempts for a retryable event. |
+| `beacon.security.exporter.retry.max_elapsed_ms` | `BEACON_SECURITY_EXPORTER_RETRY_MAX_ELAPSED_MS` | `30000` | Total elapsed budget for one delivery operation, including waits. |
 | `beacon.security.exporter.retry.initial_backoff_ms` | `BEACON_SECURITY_EXPORTER_RETRY_INITIAL_BACKOFF_MS` | `200` | Initial retry delay. |
 | `beacon.security.exporter.retry.max_backoff_ms` | `BEACON_SECURITY_EXPORTER_RETRY_MAX_BACKOFF_MS` | `10000` | Maximum retry delay. |
 | `beacon.security.exporter.batch.max_events` | `BEACON_SECURITY_EXPORTER_BATCH_MAX_EVENTS` | `1000` | Maximum findings in one request. |
@@ -276,6 +291,21 @@ Rules:
 - Implementations may add bounded tuning settings in their own repository, but
   the cross-language keys above use the documented meanings.
 
+HTTP base endpoints append `/v1/security/findings` and
+`/v1/security/sbom/snapshots`. A per-signal HTTP endpoint is already the complete
+target URL; gRPC endpoints identify the channel authority, not an RPC path.
+Headers are comma-separated `name=value` pairs. Split on commas and the first
+`=` before percent-decoding each value; a literal comma is encoded as `%2C`.
+Spaces may be written literally or as `%20`. A literal `+` stays `+`; this is
+not HTML form decoding. Names are trimmed and case-insensitive. Reject control
+characters (including decoded CR/LF) and malformed header pairs.
+Implementations MUST reject
+configuration that tries to replace transport-controlled Content-Type, Accept,
+Content-Encoding, Content-Length, Host, or User-Agent. Do not include credentials
+in endpoint URLs or configuration error messages. Unset endpoints disable the
+corresponding signal; an enabled signal with malformed configuration fails
+closed and reports a credential-free local diagnostic.
+
 ## Conformance
 
 A producer conforms to this protocol when it:
@@ -288,10 +318,20 @@ A producer conforms to this protocol when it:
 6. reports its implemented transports, event families, and conformance results
    in its own repository.
 
+Follow the [cross-language conformance guide](conformance.md) before claiming
+producer, transport, receiver, or backend acceptance. Proto3 encodability alone
+does not establish semantic validity. Changes in this revision clarify required
+attack-evidence presence and make the full-inventory snapshot hash mandatory;
+the protobuf field numbers/types and package remain unchanged. Implementations
+must pin this revision explicitly rather than assume an old pin has adopted
+these stricter validation requirements.
+
 The shared vectors are described in
-[security-wire-v1](../../test-vectors/security-wire-v1/README.md). The complete
-repository check is `node scripts/check.mjs`; protobuf linting and breaking-change
-checks use the Buf configuration at the repository root.
+[security-wire-v1](../../test-vectors/security-wire-v1/README.md). Repository
+validation includes `node scripts/check.mjs`, the pinned offline protobuf check,
+and its failure-detection tests. The vector README lists reproducible commands.
+Protobuf linting and binary compatibility checks use the Buf configuration at
+the repository root; passing those checks does not replace semantic validation.
 
 ## Adoption
 

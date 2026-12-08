@@ -47,6 +47,10 @@ implementations.
   the new protocol.
 - [Security receiver contract](spec/security/receiver-contract.md) — validation, idempotency,
   partial success, and SBOM assembly.
+- [Cross-language wire conformance](spec/security/conformance.md) — migration steps,
+  installed-artifact, runtime/transport, receiver, and backend evidence requirements.
+- [Canonical SBOM snapshot hash](spec/security/snapshot-hash.md) — exact shared byte
+  algorithm and Unicode/optional-presence vectors.
 - [Protobuf definitions](proto/beacon/security/v1) — source of truth for the new wire contract.
 - [Security log binding](spec/log-record-binding.md) — existing producer export contract.
 - [Security SIEM profile v1](spec/siem-fields-v1.md) — downstream field mapping reference
@@ -67,6 +71,12 @@ Validate the repository with Node.js, without installing dependencies:
 ```bash
 node scripts/check.mjs
 ```
+
+This validates the historical contracts plus wire-model semantics and canonical
+hash/state scenarios. The committed protobuf binaries additionally require the
+[offline vector check](test-vectors/security-wire-v1/README.md#executable-shared-checks)
+with the pinned development compiler; CI runs both checks and their negative
+failure-detection tests.
 
 ## Adoption rules
 
