@@ -4,6 +4,7 @@ This repository is the authoritative source for shared Beacon specifications and
 
 | Area | Specification |
 | --- | --- |
+| Tracing | [Database component alias mapping](spec/trace-db-service-mapping.md) |
 | Profiling | [Service identity and receiver grouping](spec/profiling-service-identity.md) |
 | Security | [Events, log binding, identity, configuration, runtime SBOM, schemas, and conformance vectors](SECURITY-SPEC.md) |
 | Security wire protocol | [gRPC and HTTP/protobuf ingest, event model, and receiver contract](spec/security/wire-protocol.md) |
