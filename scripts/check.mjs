@@ -156,3 +156,5 @@ for (const event of [finding2, occurrence2]) {
   assert(!('current_span_id' in event));
 }
 console.log('PASS: current invocation span_id and no legacy aliases.');
+
+await import('./check-trace-db-service-mapping.mjs');

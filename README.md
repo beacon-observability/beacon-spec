@@ -4,7 +4,7 @@ This repository is the authoritative source for shared Beacon specifications and
 
 | Area | Specification |
 | --- | --- |
-| Tracing | [Database dependency service-name mapping](spec/trace-db-service-mapping.md) |
+| Tracing | [Database component alias mapping](spec/trace-db-service-mapping.md) |
 | Profiling | [Service identity and receiver grouping](spec/profiling-service-identity.md) |
 | Security | [Events, log binding, identity, configuration, runtime SBOM, schemas, and conformance vectors](SECURITY-SPEC.md) |
 | Security wire protocol | [gRPC and HTTP/protobuf ingest, event model, and receiver contract](spec/security/wire-protocol.md) |
@@ -15,7 +15,7 @@ For installation, configuration, and troubleshooting, see the [Beacon documentat
 
 - Review contract changes with the affected producers and receivers. Record compatibility impacts and update the corresponding schemas, examples, or conformance vectors when applicable.
 - Pin the specification revision by commit in component repositories and report the version actually implemented. See the [shared maintenance principles](docs/maintenance.md) and [new language onboarding guide](docs/language-onboarding.md).
-- Run `node scripts/check.mjs` to validate the Security schemas, examples, and conformance vectors.
+- Run `node scripts/check.mjs` to validate the Security schemas and examples, and the Security and tracing conformance vectors.
 - For protobuf vectors, install the pinned development-only requirements in
   `scripts/requirements-security-wire-vectors.txt`, then run
   `python scripts/generate-security-wire-vectors.py --check` offline. This also
