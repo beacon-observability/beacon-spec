@@ -42,9 +42,9 @@ collection continue with the remaining rules.
 2. Read the first nonblank string from `db.system.name`, then `db.system`. Skip missing,
    non-string, or blank values. Normalize the selected value and look it up once. A missing
    system or unmatched key yields no component alias.
-3. On a match, supply the configured alias to the component grouping or display field.
-   Adopting components MUST document their supported instrumentations, versions, and the
-   producer or consumer binding that carries the alias.
+3. On a match, the producer MUST set the string span attribute `db.system.alias` to the
+   configured alias before export. Consumers can use this attribute for component grouping
+   or display. Adopting components MUST document their supported instrumentations and versions.
 
 Preserve the original `db.system.name` and `db.system` values, Resource identity, span name and
 trace context, and network attributes. Endpoint resolution continues to supply peer identities
@@ -55,6 +55,9 @@ according to its own rules. For example, all matching PostgreSQL calls can have 
 
 Use the [shared conformance vectors][vectors] to check component alias resolution for stable,
 legacy, and dual-emitted database attributes, configuration errors, and whitespace handling.
+The `attributes` object holds the input span attributes. The `expected.attributes` object
+lists the attributes set by the mapping. A match produces an entry such as
+`"db.system.alias": "orders-db"`. An empty object expects the mapping to produce no attribute.
 Verify the adoption binding with two database calls of the same type, one whose endpoint
 matches a configured peer rule and one whose endpoint does not. Both calls MUST resolve
 the same component alias. Check that their peer identities and database attributes match
