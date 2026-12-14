@@ -8,10 +8,10 @@ under `orders-db`.
 
 | Environment variable | Value | Default |
 | --- | --- | --- |
-| `BEACON_TRACE_DB_SERVICE_MAPPING` | Comma-separated `<db-system>=<component-alias>` entries | Unset |
+| `BEACON_SERVICE_MAPPING` | Comma-separated `<db-system>=<component-alias>` entries | Unset |
 
 ```sh
-export BEACON_TRACE_DB_SERVICE_MAPPING='postgresql=orders-db,redis=orders-cache'
+export BEACON_SERVICE_MAPPING='postgresql=orders-db,redis=orders-cache'
 ```
 
 Implementations MUST read the mapping at process startup. In this contract, a string is blank
