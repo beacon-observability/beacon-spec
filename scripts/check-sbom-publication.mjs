@@ -25,7 +25,7 @@ function publicationDecisions(vector) {
       return false;
     }
 
-    retryCurrentSnapshot = admission === 'partial';
+    retryCurrentSnapshot = admission === 'partial' || admission === 'failed';
     if (!retryCurrentSnapshot) {
       accepted = { content, elapsedSeconds: elapsed_seconds };
     }

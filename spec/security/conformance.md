@@ -51,9 +51,15 @@ messages and optional scalars. For example, Java must check `hasAttackEvidence()
 proof of presence. Likewise `getPartIndex() == 0` does not distinguish absent
 from present zero; use `hasPartIndex()`.
 
+For each fresh receiver compare the exact rejected ID set, count, codes,
+retryability and the complementary accepted IDs to `response.json`. Include
+mixed requests. An unavailable receiver, timeout or parser error cannot pass
+a negative test. Record such runs as unverified. Check one-sided multipart
+fields in both directions and preserve an explicit zero index.
+
 ## 3. Exercise real transports and delivery
 
-Run the same cases over a capturing HTTP server and a gRPC server with
+Run the cases for each supported transport against a capturing server with
 `OTEL_LOGS_EXPORTER=none` or the equivalent Logs pipeline disabled. Check the
 actual endpoint/RPC, protobuf bodies, headers/metadata, gzip, TLS/mTLS and
 deadlines. Verify that no OTel Logs logger/provider is accessed or flushed.
@@ -77,6 +83,33 @@ Do not label a transport validated merely because a mock returns its preloaded
 fixture response. A semantic receiver check must also interpret the incoming
 payload. The shared offline checker verifies fixture validity; component tests
 must verify their implementation's actual input and output.
+
+### Delivery cases
+
+Use two distinct findings in one request, an otherwise successful receiver
+and a monotonic clock. Return 413 on the first request only. Count actual
+requests including the parent. Each delivered child retains its original ID
+and content. Use a fake clock or allow scheduling margin for the positive case.
+
+| Attempts per event | Remaining time | Retry-After | Expected requests and outcome |
+| --- | --- | --- | --- |
+| 2 | 5 s | absent | 3, both delivered |
+| 2 | 5 s | 1 s | 3, neither child before 1 s |
+| 2 | 600 ms | 60 s | 1, both lost |
+| 1 | 5 s | absent | 1, both lost |
+| 2 | 5 s | 1 s, shutdown expires during wait | 1, both lost once |
+
+Also check a pre-expired shutdown deadline (zero dispatches), HTTP 429/503
+without splitting, explicit and default gRPC ports, mixed-case media types,
+complete empty versus truncated HTTP bodies and malformed configuration.
+For rate-limited producers, enqueue two in-budget windows in one flush.
+Neither window should consume the other's allowance.
+
+Inject a synthetic marker into each excluded process attribute, API key
+variant and a URL such as `https://example.invalid/path?token=MARKER`,
+including inside an array. Inspect both decoded requests and uncompressed
+bytes. Verify the marker is absent, safe attributes retain their types and
+the original SDK attributes are unchanged.
 
 ## 4. Exercise receiver state
 

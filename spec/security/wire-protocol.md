@@ -112,6 +112,12 @@ gRPC requirements:
 - Return transport-level failures with standard gRPC status codes.
 - Return per-event rejections in `partial_success` while the RPC status is `OK`.
 
+For HTTP(S) channel URLs the default ports are 80 and 443 respectively.
+Preserve explicit ports even when URL normalization removes a default port.
+Compare media types case-insensitively (including `application/grpc` and
+`application/grpc+proto`). A successful unary response requires complete
+message framing and a successful final gRPC status.
+
 Retryable gRPC status codes include `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, and
 `DEADLINE_EXCEEDED`. Status codes such as `INVALID_ARGUMENT`,
 `UNAUTHENTICATED`, `PERMISSION_DENIED`, and `UNIMPLEMENTED` are not retryable
@@ -123,6 +129,12 @@ without a configuration or payload change.
 POST /v1/security/findings
 POST /v1/security/sbom/snapshots
 ```
+
+Only HTTP 200 with the expected media type and a complete, decodable response
+can acknowledge events. A complete zero-length protobuf body encodes the default
+response. A premature EOF (for example, zero bytes received with
+`Content-Length: 17`) MUST NOT acknowledge events. Accept legal repeatable
+headers and chunk extensions while rejecting ambiguous message framing.
 
 The request body is the serialized `ExportFindingsRequest` or
 `PublishSbomRequest`. The response body is the corresponding response message.
@@ -169,8 +181,10 @@ Recommended defaults:
 Receivers MUST enforce bound limits on compressed and uncompressed payload size,
 event count, field count, string length, and decompressed body size. Producers
 MUST split batches or SBOM snapshots before sending an oversized request. A
-producer that receives `413` or `RESOURCE_EXHAUSTED` SHOULD reduce the next batch
-size and retry the affected events.
+producer receiving HTTP `413` or an explicit gRPC message-size rejection SHOULD
+split a multi-finding batch. Do not replay an unchanged oversized singleton or
+rewrite an already identified snapshot part. Quota exhaustion without evidence
+of a size limit follows ordinary backoff, even for `RESOURCE_EXHAUSTED`.
 
 ## Delivery semantics
 
@@ -222,6 +236,15 @@ Producers MUST:
 - cap retry attempts and elapsed retry time;
 - keep `event_id` unchanged for a retried event.
 
+A local partition before transmission consumes no network attempts. After a
+size rejection each child inherits the attempts spent on its events (including
+the rejected attempt) and the original absolute deadline. A valid server delay
+is a lower bound even when splitting. Wait once before the first child, using
+the later of the hint and any applicable local backoff. Never shorten a hint
+to the configured backoff cap. Check the remaining budget before each child.
+If the hint reaches or exceeds the remaining budget, account for the unsent
+events once and stop. See the [delivery cases](conformance.md#delivery-cases).
+
 The total elapsed retry budget and each attempt deadline include connection
 setup, TLS, sending, response headers, and response body consumption. A peer
 that trickles bytes MUST NOT reset that budget. Shutdown MUST stop new attempts
@@ -242,6 +265,14 @@ Receivers SHOULD return stable rejection codes such as `invalid_event`,
 - TLS SHOULD be enabled for every non-loopback endpoint.
 - Receivers SHOULD verify client identity with bearer credentials or mutual TLS.
 - Producers MUST NOT put credentials in URLs or protobuf payloads.
+- Filter the Security copy of Resource and scope attributes for **both**
+  signals before serialization. Preserve the shared SDK objects. Omit
+  `process.command`, `process.command_line`, `process.command_args` and
+  `process.owner`. Exclude credential keys including case and separator
+  variants of `apiKey`, `api_key`, `api.key` and `api-key`. Check values
+  including array elements for URL userinfo and credentials in query strings.
+  Drop the unsafe attribute or redact the unsafe values without shifting
+  retained array positions.
 - Producers MUST NOT log authorization headers or full payloads.
 - Receivers SHOULD enforce per-tenant or per-service rate limits after
   authentication.
@@ -298,7 +329,10 @@ Headers are comma-separated `name=value` pairs. Split on commas and the first
 `=` before percent-decoding each value; a literal comma is encoded as `%2C`.
 Spaces may be written literally or as `%20`. A literal `+` stays `+`; this is
 not HTML form decoding. Names are trimmed and case-insensitive. Reject control
-characters (including decoded CR/LF) and malformed header pairs.
+characters before trimming and after decoding, empty entries in a non-empty
+list, invalid HTTP field names and malformed header pairs. An explicitly
+invalid timeout (including a non-numeric or non-positive value) MUST NOT
+silently select the default.
 Implementations MUST reject
 configuration that tries to replace transport-controlled Content-Type, Accept,
 Content-Encoding, Content-Length, Host, or User-Agent. Do not include credentials

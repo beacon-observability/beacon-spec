@@ -7,6 +7,11 @@ the **complete** dependency list, including a complete empty list.
 
 ## Canonical bytes
 
+Validate the input before projecting. Reject a missing or empty component
+name, explicit nulls and non-string versions. A missing proto3 version has
+the default value `""`. For multipart snapshots both index and count must be
+present, including an explicit index of zero, and the hash covers all parts.
+
 1. Project every wire `Component` into an object containing `name` and `version`,
    including `version: ""` when the version is unknown. Include `identity_hash`
    and `artifact_sha256` exactly when their optional protobuf fields are present,
