@@ -1,0 +1,767 @@
+{
+  "spec": "spec/trace-dbm-context-propagation.md",
+  "comment_budget_bytes": 256,
+  "field_limits_bytes": {
+    "db_driver": 32,
+    "env": 64,
+    "route": 64,
+    "service": 96,
+    "traceparent": 55,
+    "version": 64
+  },
+  "config_cases": [
+    {
+      "name": "Default unset configuration",
+      "env": {},
+      "properties": {},
+      "expected": {
+        "propagation_mode": "disabled",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Explicit service mode",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service"
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Full mode with ASCII whitespace, uppercase, and runtime property precedence",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service",
+        "BEACON_DBM_COMMENT_POSITION": "  PREPEND \t\n",
+        "BEACON_DBM_COMMENT_ONLY_SAMPLED_TRACEPARENT": " FALSE ",
+        "BEACON_DBM_COMMENT_MAX_SQL_LENGTH": " 8192 ",
+        "BEACON_DBM_COMMENT_INCLUDE_ROUTE": " True "
+      },
+      "properties": {
+        "beacon.dbm.propagation.mode": " FULL "
+      },
+      "expected": {
+        "propagation_mode": "full",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": false,
+        "max_sql_length": 8192,
+        "include_route": true,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Malformed propagation mode falls back to disabled with warn_once",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "always_on"
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "disabled",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": true
+      }
+    },
+    {
+      "name": "Malformed position, boolean, and max SQL length fall back to defaults with warn_once",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "full",
+        "BEACON_DBM_COMMENT_POSITION": "middle",
+        "BEACON_DBM_COMMENT_ONLY_SAMPLED_TRACEPARENT": "yes",
+        "BEACON_DBM_COMMENT_MAX_SQL_LENGTH": "-10",
+        "BEACON_DBM_COMMENT_INCLUDE_ROUTE": "1"
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": true
+      }
+    },
+    {
+      "name": "Database allowlist normalizes aliases and skips malformed entries",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service",
+        "BEACON_DBM_COMMENT_DATABASES": " postgres , MySQL , , bad!entry , mariadb "
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": true
+      }
+    },
+    {
+      "name": "Database allowlist with only malformed entries falls back to default with warn_once",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service",
+        "BEACON_DBM_COMMENT_DATABASES": "bad!, 123invalid"
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false,
+        "warn_once": true
+      }
+    }
+  ],
+  "format_cases": [
+    {
+      "name": "Lexicographical key order in full mode",
+      "fields": {
+        "version": "1.0.0",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "service": "orders service",
+        "route": "/orders/{id}",
+        "env": "prod",
+        "db_driver": "jdbc-postgresql"
+      },
+      "expected_comment": "/*db_driver='jdbc-postgresql',env='prod',route='%2Forders%2F%7Bid%7D',service='orders%20service',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',version='1.0.0'*/",
+      "expected_bytes": 184
+    },
+    {
+      "name": "RFC 3986 percent-encoding escapes spaces, quotes, slashes, and asterisks",
+      "fields": {
+        "db_driver": "pg",
+        "env": "staging",
+        "service": "a'b c/d*e",
+        "version": "2.1.0"
+      },
+      "expected_comment": "/*db_driver='pg',env='staging',service='a%27b%20c%2Fd%2Ae',version='2.1.0'*/",
+      "expected_bytes": 76
+    },
+    {
+      "name": "Empty and blank fields are omitted",
+      "fields": {
+        "db_driver": "  ",
+        "env": "",
+        "service": "billing",
+        "version": null
+      },
+      "expected_comment": "/*service='billing'*/",
+      "expected_bytes": 21
+    },
+    {
+      "name": "All fields empty yields empty comment",
+      "fields": {
+        "db_driver": "",
+        "env": " \t ",
+        "service": "",
+        "version": ""
+      },
+      "expected_comment": "",
+      "expected_bytes": 0
+    },
+    {
+      "name": "Budget cap omits route first to fit within 256 bytes",
+      "fields": {
+        "db_driver": "jdbc-postgresql",
+        "env": "production-us-east-1",
+        "route": "/orders/v1/items/{id}/summary",
+        "service": "orders-checkout-processing-service-primary",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "version": "2026.12.17-build.42"
+      },
+      "expected_comment": "/*db_driver='jdbc-postgresql',env='production-us-east-1',service='orders-checkout-processing-service-primary',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',version='2026.12.17-build.42'*/",
+      "expected_bytes": 211
+    },
+    {
+      "name": "Budget cap drops version and truncates env without breaking traceparent",
+      "fields": {
+        "db_driver": "jdbc-postgresql-driver-v42",
+        "env": "production-cluster-us-east-1-primary-environment-01",
+        "route": "/api/v1/orders/{id}",
+        "service": "orders-checkout-processing-and-fulfillment-orchestration-service-production-apac",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "version": "2026.12.17-release"
+      },
+      "expected_comment": "/*db_driver='jdbc-postgresql-driver-v42',env='production-cluster-us-east-1-primary-environme',service='orders-checkout-processing-and-fulfillment-orchestration-service-production-apac',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'*/",
+      "expected_bytes": 256
+    },
+    {
+      "name": "Scalar-boundary truncation does not split percent-encoded or multi-byte characters",
+      "fields": {
+        "db_driver": "jdbc-postgresql-driver-v42",
+        "env": "production-cluster-us-east-1-primary-environment-01",
+        "service": "orders-checkout-fulfillment-orchestration-service-v2",
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "version": "v1.0-abc'中文"
+      },
+      "expected_comment": "/*db_driver='jdbc-postgresql-driver-v42',env='production-cluster-us-east-1-primary-environment-01',service='orders-checkout-fulfillment-orchestration-service-v2',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',version='v1.0-abc%27'*/",
+      "expected_bytes": 255
+    }
+  ],
+  "sql_cases": [
+    {
+      "name": "Append without trailing semicolon",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "env": "prod",
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT id FROM orders WHERE status = 'open'",
+      "expected_sql": "SELECT id FROM orders WHERE status = 'open' /*env='prod',service='orders'*/"
+    },
+    {
+      "name": "Append before trailing semicolon",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "env": "prod",
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1 /*env='prod',service='orders'*/;"
+    },
+    {
+      "name": "Append before trailing semicolon preserving trailing whitespace",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1;  \n",
+      "expected_sql": "SELECT 1 /*service='orders'*/;  \n"
+    },
+    {
+      "name": "Append preserves trailing whitespace without semicolon",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1  \n",
+      "expected_sql": "SELECT 1 /*service='orders'*/  \n"
+    },
+    {
+      "name": "Prepend on standard SELECT",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*service='orders'*/ SELECT 1;"
+    },
+    {
+      "name": "Prepend falls back to append on leading optimizer hint",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "/*+ SEQ_SCAN(orders) */ SELECT * FROM orders;",
+      "expected_sql": "/*+ SEQ_SCAN(orders) */ SELECT * FROM orders /*service='orders'*/;"
+    },
+    {
+      "name": "Prepend falls back to append on verb-adjacent optimizer hint",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM orders;",
+      "expected_sql": "SELECT /*+ MAX_EXECUTION_TIME(1000) */ * FROM orders /*service='orders'*/;"
+    },
+    {
+      "name": "Prepend falls back to append on leading proxy hint",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "/*# route:read */ SELECT * FROM orders;",
+      "expected_sql": "/*# route:read */ SELECT * FROM orders /*service='orders'*/;"
+    },
+    {
+      "name": "Prepend falls back to append on CALL statement",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "prepend",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "CALL refresh_inventory();",
+      "expected_sql": "CALL refresh_inventory() /*service='orders'*/;"
+    },
+    {
+      "name": "Skip driver escape call syntax",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "{call process_order(?)}",
+      "expected_sql": "{call process_order(?)}"
+    },
+    {
+      "name": "Skip append on trailing single-line dash comment without newline",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1 -- trailing comment",
+      "expected_sql": "SELECT 1 -- trailing comment"
+    },
+    {
+      "name": "Skip append on trailing hash comment without newline",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "mysql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1 # trailing mysql comment",
+      "expected_sql": "SELECT 1 # trailing mysql comment"
+    },
+    {
+      "name": "Append succeeds after single-line comment terminated by newline",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1 -- header\nFROM dual;",
+      "expected_sql": "SELECT 1 -- header\nFROM dual /*service='orders'*/;"
+    },
+    {
+      "name": "Skip SQL exceeding max length",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 10,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 12345;",
+      "expected_sql": "SELECT 12345;"
+    },
+    {
+      "name": "Skip blank or semicolon-only SQL",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "   ;  ",
+      "expected_sql": "   ;  "
+    },
+    {
+      "name": "Preserve unrelated user block comment",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "/* report:daily */ SELECT 1;",
+      "expected_sql": "/* report:daily */ SELECT 1 /*service='orders'*/;"
+    },
+    {
+      "name": "Do not misclassify comment-like sequences inside string literals",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT '/*service=''fake''*/', '-- not a comment';",
+      "expected_sql": "SELECT '/*service=''fake''*/', '-- not a comment' /*service='orders'*/;"
+    },
+    {
+      "name": "Idempotent duplicate-injection guard skips SQL with existing Beacon comment",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "sql": "SELECT 1 /*service='orders'*/;",
+      "expected_sql": "SELECT 1 /*service='orders'*/;"
+    },
+    {
+      "name": "PreparedStatement in full mode downgrades to service-only",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": true
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "prepared",
+        "sampled": true,
+        "fields": {
+          "db_driver": "jdbc-postgresql",
+          "env": "prod",
+          "route": "/orders/{id}",
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+          "version": "1.0.0"
+        }
+      },
+      "sql": "SELECT * FROM orders WHERE id = ?",
+      "expected_sql": "SELECT * FROM orders WHERE id = ? /*db_driver='jdbc-postgresql',env='prod',service='orders',version='1.0.0'*/"
+    },
+    {
+      "name": "Unsampled Statement in full mode downgrades to service-only when only_sampled_traceparent is true",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": false,
+        "fields": {
+          "env": "prod",
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1 /*env='prod',service='orders'*/;"
+    },
+    {
+      "name": "Unsampled Statement in full mode emits unsampled traceparent when only_sampled_traceparent is false",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": false,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": false,
+        "fields": {
+          "env": "prod",
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1 /*env='prod',service='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00'*/;"
+    },
+    {
+      "name": "Unsupported database system leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "oracle.db",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "sql": "SELECT 1 FROM DUAL",
+      "expected_sql": "SELECT 1 FROM DUAL"
+    },
+    {
+      "name": "Non-CLIENT span kind leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "full",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "INTERNAL",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Disabled mode leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "disabled",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders",
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    }
+  ]
+}
