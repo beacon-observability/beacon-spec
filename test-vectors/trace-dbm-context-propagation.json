@@ -313,6 +313,40 @@
       "expected_sql": "SELECT 1 -- explanation\n/*db_service='postgresql',service='orders'*/"
     },
     {
+      "name": "Append skips MySQL statement ending with unterminated hash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1 # trailing comment",
+      "expected_sql": "SELECT 1 # trailing comment"
+    },
+    {
+      "name": "Append succeeds on MySQL after newline-terminated hash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1 # explanation\n",
+      "expected_sql": "SELECT 1 # explanation\n/*db_service='mysql',service='orders'*/"
+    },
+    {
       "name": "Boundary duplicate guard skips SQL with existing Beacon comment",
       "config": {
         "propagation_mode": "full",

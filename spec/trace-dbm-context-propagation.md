@@ -109,7 +109,7 @@ Producers MUST leave the SQL unmodified when any of the following holds:
 - The normalized target database system is not one of `postgresql`, `mysql`, or `mariadb`.
 - The SQL is null, empty, blank (ASCII whitespace only), or contains only `;` and ASCII whitespace.
 - The target database is `postgresql` and the SQL (ignoring leading ASCII whitespace) starts with `{` (driver escape syntax such as `{call ...}`).
-- Appending to a statement whose final line contains an active single-line comment (`--`) without a following newline before the end of the SQL.
+- Appending to a statement whose final line contains an active single-line comment (`--`, or `#` for `mysql` and `mariadb`) without a following newline before the end of the SQL.
 - A Beacon DBM comment is already present at the injection boundary: check for a `/*...*/` block containing an allowlisted `<key>='` marker at the start (after leading ASCII whitespace) or at the end (before optional trailing `;` and trailing ASCII whitespace). This prevents duplicate injection without requiring a full SQL lexer.
 
 ### Prepared statements, span lifecycle, and privacy
@@ -126,7 +126,7 @@ Use the [shared conformance vectors][vectors] to verify configuration parsing, 7
 Adopting language repositories MUST satisfy these verification gates before claiming Phase 1 support:
 
 1. **Configuration and formatting**: Pass all `config_cases` and `format_cases`, including runtime property precedence, invalid value warn-once fallback, `db_service` alias fallback, and RFC 3986 percent-encoding.
-2. **SQL placement and edge cases**: Pass all `sql_cases`, including default prepend, `always_append` with and without trailing `;`, `CALL` and PostgreSQL `/*+` append fallback, MySQL vs. PostgreSQL `{call ...}` handling, trailing `--` skip, newline-terminated `--` append, and boundary duplicate-injection guard.
+2. **SQL placement and edge cases**: Pass all `sql_cases`, including default prepend, `always_append` with and without trailing `;`, `CALL` and PostgreSQL `/*+` append fallback, MySQL vs. PostgreSQL `{call ...}` handling, trailing `--` and MySQL `#` skip, newline-terminated `--`/`#` append, and boundary duplicate-injection guard.
 3. **Span SQL isolation and timing**: Verify `db.query.text` / `db.statement` excludes the injected DBM comment and `traceparent` carries the database `SpanKind.CLIENT` span's IDs.
 4. **Pooled prepared-statement reuse**: Execute a pooled prepared statement across two distinct request traces in `full` mode and verify zero `traceparent` leakage across requests.
 5. **Real-database smoke verification**: Execute representative statements against live PostgreSQL and MySQL servers, confirming successful query execution and observable comments in database-side query views or logs.
