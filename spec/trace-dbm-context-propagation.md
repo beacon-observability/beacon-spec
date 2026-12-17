@@ -9,7 +9,7 @@ This development contract defines how Beacon propagates application service iden
 - Synchronous SQL client instrumentation for **PostgreSQL (`postgresql`)**, **MySQL (`mysql`)**, and **MariaDB (`mariadb`)** only (resolved using `system_aliases` in [the alias mapping vectors][alias-vectors]).
 - Outbound SQL comment propagation only, with zero extra database round trips.
 - Two configuration settings only: `BEACON_DBM_PROPAGATION_MODE` and `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`.
-- Seven allowlisted comment keys only: `db_host`, `db_name`, `db_service`, `env`, `service`, `traceparent`, and `version`.
+- Eight allowlisted comment keys only (OpenTelemetry semantic convention attribute names plus W3C `traceparent`): `db.namespace`, `db.system.alias`, `db.system.name`, `deployment.environment.name`, `server.address`, `service.name`, `service.version`, and `traceparent`.
 - Direct statement execution supports both `service` and `full` (`traceparent`) modes; prepared statements (`prepare*`) support static `service`-level comments at prepare time only and MUST NOT include `traceparent`.
 
 ### Non-goals (out of scope for Phase 1)
@@ -25,7 +25,7 @@ This development contract defines how Beacon propagates application service iden
 
 Beacon DBM context propagation serves two distinct correlation goals:
 
-1. **Service-level attribution**: Identify which calling service and database target produced database load using low-cardinality metadata (`service`, `env`, `version`, `db_service`, `db_host`, `db_name`). This supports workload attribution when tracing is disabled or unsampled and across pooled prepared statements.
+1. **Service-level attribution**: Identify which calling service and database target produced database load using low-cardinality metadata (`service.name`, `deployment.environment.name`, `service.version`, `db.system.name`, `db.system.alias`, `server.address`, `db.namespace`). This supports workload attribution when tracing is disabled or unsampled and across pooled prepared statements.
 2. **Execution-level trace correlation**: Link a specific direct SQL execution to its OpenTelemetry `SpanKind.CLIENT` database span via W3C `traceparent`.
 
 ### Producer boundaries
@@ -37,7 +37,7 @@ Beacon DBM context propagation serves two distinct correlation goals:
 
 ## Phased rollout plan
 
-- **Phase 1 (Normative — Safe SQL Comment Propagation)**: Synchronous SQL clients for PostgreSQL, MySQL, and MariaDB using the two configuration settings, seven allowlisted keys, prepend-by-default placement with lightweight safety fallbacks, prepared-statement `service`-only downgrade, and verification against the [shared conformance vectors][vectors] plus live PostgreSQL/MySQL smoke tests.
+- **Phase 1 (Normative — Safe SQL Comment Propagation)**: Synchronous SQL clients for PostgreSQL, MySQL, and MariaDB using the two configuration settings, eight allowlisted keys, prepend-by-default placement with lightweight safety fallbacks, prepared-statement `service`-only downgrade, and verification against the [shared conformance vectors][vectors] plus live PostgreSQL/MySQL smoke tests.
 - **Phase 2 (Planned — Out-of-Band Session Channels & Extended Engines)**: Out-of-band session/client-info channels for Oracle, Microsoft SQL Server, and optional opt-in prepared-statement trace attribution behind explicit opt-in flags documenting round-trip latency, connection-pool cleanup, and proxy connection-pinning trade-offs.
 
 ## Configuration
@@ -58,7 +58,7 @@ export BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT='true'
 
 ### Parsing and precedence rules
 
-- Implementations MUST read configuration at process startup and cache static process-level Resource fields (`service`, `env`, `version`).
+- Implementations MUST read configuration at process startup and cache static process-level Resource fields (`service.name`, `deployment.environment.name`, `service.version`).
 - Trim leading and trailing ASCII whitespace (`U+0009` through `U+000D` and `U+0020`) and parse values case-insensitively.
 - On an invalid value, implementations MUST log a single startup warning without echoing raw sensitive values and fall back to that setting's default (`disabled` for `BEACON_DBM_PROPAGATION_MODE`; `false` for `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`). Application startup and telemetry collection MUST continue normally.
 - **Runtime properties and precedence**: Implementations MAY expose runtime-idiomatic equivalents (for example, `-Dbeacon.dbm.propagation.mode` and `-Dbeacon.dbm.always-append-sql-comment`). Explicit runtime properties take precedence over environment variables (`runtime property > environment variable > default`).
@@ -74,22 +74,45 @@ A Beacon DBM SQL comment uses SQLCommenter-compatible block comment syntax:
 /*k1='v1',k2='v2'*/
 ```
 
-- Keys MUST be sorted in ascending ASCII lexicographical order (`db_host`, `db_name`, `db_service`, `env`, `service`, `traceparent`, `version`).
+- Keys MUST be sorted in ascending ASCII lexicographical order (`db.namespace`, `db.system.alias`, `db.system.name`, `deployment.environment.name`, `server.address`, `service.name`, `service.version`, `traceparent`).
 - Key-value pairs MUST be separated by `,` with no spaces around `,` or `=`.
 - Values MUST be enclosed in single quotes (`'...'`). Empty, blank, or absent values MUST be omitted; if no eligible keys have non-empty values, emit no comment and leave SQL unmodified.
+- `.` is an RFC 3986 unreserved character (`ALPHA / DIGIT / "-" / "." / "_" / "~"`) and is preserved unencoded in SQLCommenter keys (for example, `service.name='orders'`).
 - Values MUST be UTF-8 encoded and RFC 3986 percent-encoded (leaving `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~` unencoded; encoding all other bytes as uppercase `%XX`, so spaces become `%20`, single quotes become `%27`, `/` becomes `%2F`, and `*` becomes `%2A`). Encoded values MUST NEVER contain literal `'`, `/*`, or `*/`.
 
 ### Allowlisted keys
 
 | Key | Source attribute | Mode eligibility | Statement eligibility |
 | --- | --- | --- | --- |
-| `db_host` | Target host (`server.address`) | `service`, `full` | Direct and prepared |
-| `db_name` | Target database name (`db.namespace`, fallback `db.name`) | `service`, `full` | Direct and prepared |
-| `db_service` | `db.system.alias` if configured per [component alias mapping](./trace-db-service-mapping.md), else normalized `db.system.name` (fallback `db.system`) | `service`, `full` | Direct and prepared |
-| `env` | Resource `deployment.environment.name` (fallback `deployment.environment`) | `service`, `full` | Direct and prepared |
-| `service` | Resource `service.name` | `service`, `full` | Direct and prepared |
+| `db.namespace` | Target database name (`db.namespace`, fallback `db.name`) | `service`, `full` | Direct and prepared |
+| `db.system.alias` | Configured database component alias (`db.system.alias` per [component alias mapping](./trace-db-service-mapping.md), omitted when unset) | `service`, `full` | Direct and prepared |
+| `db.system.name` | Normalized target database system (`db.system.name`, fallback `db.system`, normalized via `system_aliases` in [the alias mapping vectors][alias-vectors]) | `service`, `full` | Direct and prepared |
+| `deployment.environment.name` | Resource `deployment.environment.name` (fallback `deployment.environment`) | `service`, `full` | Direct and prepared |
+| `server.address` | Target host (`server.address`) | `service`, `full` | Direct and prepared |
+| `service.name` | Resource `service.name` | `service`, `full` | Direct and prepared |
+| `service.version` | Resource `service.version` | `service`, `full` | Direct and prepared |
 | `traceparent` | Active `SpanKind.CLIENT` `SpanContext` (`00-<32-hex-trace_id>-<16-hex-span_id>-<2-hex-flags>`) | `full` | Direct only (NEVER at `prepare*`) |
-| `version` | Resource `service.version` | `service`, `full` | Direct and prepared |
+
+### Normative examples
+
+Assume `service.name="orders"`, `deployment.environment.name="prod"`, `service.version="1.0.0"`, `db.system.name="postgresql"`, `db.system.alias="orders-db"`, `server.address="db.internal"`, `db.namespace="orders"`, and `traceparent="00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"`:
+
+- **`disabled` mode** (`SELECT 1;`):
+  ```sql
+  SELECT 1;
+  ```
+- **`service` mode** (direct or prepared statement, default prepend):
+  ```sql
+  /*db.namespace='orders',db.system.alias='orders-db',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0'*/ SELECT 1;
+  ```
+- **`full` mode, direct statement** (default prepend):
+  ```sql
+  /*db.namespace='orders',db.system.alias='orders-db',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'*/ SELECT 1;
+  ```
+- **`full` mode, prepared statement** (downgrades to static `service`-level comment; omits `traceparent`):
+  ```sql
+  /*db.namespace='orders',db.system.alias='orders-db',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0'*/ SELECT * FROM orders WHERE id = ?
+  ```
 
 ## Placement, safety guards, and span lifecycle
 
@@ -119,7 +142,7 @@ Producers MUST leave the SQL unmodified when any of the following holds:
 - The SQL is null, empty, blank (ASCII whitespace only), or contains only `;` and ASCII whitespace.
 - The target database is `postgresql` and the SQL (ignoring leading ASCII whitespace) starts with `{` (driver escape syntax such as `{call ...}`).
 - Appending to a statement whose final line contains an active single-line comment (`--`, or `#` for `mysql` and `mariadb`) without a following newline before the end of the SQL.
-- A Beacon DBM comment is already present at the injection boundary: check for a `/*...*/` block containing an allowlisted `<key>='` marker at the start (after leading ASCII whitespace) or at the end (before optional trailing `;` and trailing ASCII whitespace). This prevents duplicate injection without requiring a full SQL lexer.
+- A Beacon DBM comment is already present at the injection boundary: check for a `/*...*/` block containing any allowlisted `<key>='` marker (`db.namespace='`, `db.system.alias='`, `db.system.name='`, `deployment.environment.name='`, `server.address='`, `service.name='`, `service.version='`, or `traceparent='`) at the start (after leading ASCII whitespace) or at the end (before optional trailing `;` and trailing ASCII whitespace). This prevents duplicate injection without requiring a full SQL lexer.
 
 ### Prepared statements, span lifecycle, and privacy
 
@@ -130,11 +153,11 @@ Producers MUST leave the SQL unmodified when any of the following holds:
 
 ## Conformance
 
-Use the [shared conformance vectors][vectors] to verify configuration parsing, 7-key formatting and encoding, placement rules, safety skip guards, idempotency, prepared-statement downgrade, and sampled/unsampled `traceparent` emission.
+Use the [shared conformance vectors][vectors] to verify configuration parsing, 8-key formatting and encoding, placement rules, safety skip guards, idempotency, prepared-statement downgrade, and sampled/unsampled `traceparent` emission.
 
 Adopting language repositories MUST satisfy these verification gates before claiming Phase 1 support:
 
-1. **Configuration and formatting**: Pass all `config_cases` and `format_cases`, including runtime property precedence, invalid value warn-once fallback, `db_service` alias fallback, and RFC 3986 percent-encoding.
+1. **Configuration and formatting**: Pass all `config_cases` and `format_cases`, including runtime property precedence, invalid value warn-once fallback, `db.system.alias` omission when unset and emission when configured, and RFC 3986 percent-encoding.
 2. **SQL placement and edge cases**: Pass all `sql_cases`, including default prepend, `always_append` with and without trailing `;`, `CALL` and PostgreSQL `/*+` append fallback, MySQL vs. PostgreSQL `{call ...}` handling, trailing `--` and MySQL `#` skip, newline-terminated `--`/`#` append, and boundary duplicate-injection guard.
 3. **Span SQL isolation and timing**: Verify `db.query.text` / `db.statement` excludes the injected DBM comment and `traceparent` carries the database `SpanKind.CLIENT` span's IDs.
 4. **Pooled prepared-statement reuse**: Execute a pooled prepared statement across two distinct request traces in `full` mode and verify zero `traceparent` leakage across requests.

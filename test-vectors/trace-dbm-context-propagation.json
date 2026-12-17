@@ -69,7 +69,7 @@
   ],
   "format_cases": [
     {
-      "name": "Ascending ASCII key order for all 7 keys in full mode",
+      "name": "Ascending ASCII key order for all 8 keys in full mode with db.system.alias configured",
       "attributes": {
         "service.name": "orders",
         "deployment.environment.name": "prod",
@@ -80,16 +80,16 @@
         "db.namespace": "orders"
       },
       "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-      "expected_comment": "/*db_host='db.internal',db_name='orders',db_service='orders-db',env='prod',service='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',version='1.0.0'*/"
+      "expected_comment": "/*db.namespace='orders',db.system.alias='orders-db',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'*/"
     },
     {
-      "name": "db_service falls back to normalized db.system when db.system.alias is absent",
+      "name": "db.system.alias is omitted when unset while legacy db.system and db.name normalize cleanly",
       "attributes": {
         "service.name": "orders",
         "db.system": "postgres",
         "db.name": "legacy_orders"
       },
-      "expected_comment": "/*db_name='legacy_orders',db_service='postgresql',service='orders'*/"
+      "expected_comment": "/*db.namespace='legacy_orders',db.system.name='postgresql',service.name='orders'*/"
     },
     {
       "name": "RFC 3986 percent-encoding escapes spaces, quotes, slashes, and asterisks while omitting blanks",
@@ -100,7 +100,7 @@
         "db.system.name": "mysql",
         "server.address": ""
       },
-      "expected_comment": "/*db_service='mysql',env='staging',service='a%27b%20c%2Fd%2Ae'*/"
+      "expected_comment": "/*db.system.name='mysql',deployment.environment.name='staging',service.name='a%27b%20c%2Fd%2Ae'*/"
     },
     {
       "name": "All fields empty or absent yields empty comment",
@@ -134,7 +134,7 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
       },
       "sql": "SELECT 1;",
-      "expected_sql": "/*db_host='db.internal',db_name='orders',db_service='orders-db',env='prod',service='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',version='1.0.0'*/ SELECT 1;"
+      "expected_sql": "/*db.namespace='orders',db.system.alias='orders-db',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'*/ SELECT 1;"
     },
     {
       "name": "Unsampled direct statement in full mode emits traceparent with 00 flags",
@@ -152,7 +152,7 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00"
       },
       "sql": "SELECT 1;",
-      "expected_sql": "/*db_service='postgresql',service='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00'*/ SELECT 1;"
+      "expected_sql": "/*db.system.name='postgresql',service.name='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00'*/ SELECT 1;"
     },
     {
       "name": "PreparedStatement in full mode downgrades to service-only without an active span",
@@ -174,7 +174,7 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
       },
       "sql": "SELECT * FROM orders WHERE id = ?",
-      "expected_sql": "/*db_host='db.internal',db_name='orders',db_service='postgresql',env='prod',service='orders',version='1.0.0'*/ SELECT * FROM orders WHERE id = ?"
+      "expected_sql": "/*db.namespace='orders',db.system.name='postgresql',deployment.environment.name='prod',server.address='db.internal',service.name='orders',service.version='1.0.0'*/ SELECT * FROM orders WHERE id = ?"
     },
     {
       "name": "Service-level propagation succeeds without an active database span",
@@ -192,7 +192,7 @@
         }
       },
       "sql": "SELECT 1;",
-      "expected_sql": "/*db_service='postgresql',env='prod',service='orders'*/ SELECT 1;"
+      "expected_sql": "/*db.system.name='postgresql',deployment.environment.name='prod',service.name='orders'*/ SELECT 1;"
     },
     {
       "name": "Always append without trailing semicolon",
@@ -209,7 +209,7 @@
         }
       },
       "sql": "SELECT 1",
-      "expected_sql": "SELECT 1 /*db_service='postgresql',service='orders'*/"
+      "expected_sql": "SELECT 1 /*db.system.name='postgresql',service.name='orders'*/"
     },
     {
       "name": "Always append before trailing semicolon preserving trailing whitespace",
@@ -226,7 +226,7 @@
         }
       },
       "sql": "SELECT 1;  \n",
-      "expected_sql": "SELECT 1 /*db_service='mysql',service='orders'*/;  \n"
+      "expected_sql": "SELECT 1 /*db.system.name='mysql',service.name='orders'*/;  \n"
     },
     {
       "name": "CALL statement falls back to append when always_append is false",
@@ -243,7 +243,7 @@
         }
       },
       "sql": "CALL refresh_inventory();",
-      "expected_sql": "CALL refresh_inventory() /*db_service='mysql',service='orders'*/;"
+      "expected_sql": "CALL refresh_inventory() /*db.system.name='mysql',service.name='orders'*/;"
     },
     {
       "name": "MySQL escape call falls back to append",
@@ -260,7 +260,7 @@
         }
       },
       "sql": "{call process_order(?)}",
-      "expected_sql": "{call process_order(?)} /*db_service='mysql',service='orders'*/"
+      "expected_sql": "{call process_order(?)} /*db.system.name='mysql',service.name='orders'*/"
     },
     {
       "name": "PostgreSQL escape call is skipped",
@@ -294,7 +294,7 @@
         }
       },
       "sql": "/*+ SEQ_SCAN(orders) */ SELECT * FROM orders;",
-      "expected_sql": "/*+ SEQ_SCAN(orders) */ SELECT * FROM orders /*db_service='postgresql',service='orders'*/;"
+      "expected_sql": "/*+ SEQ_SCAN(orders) */ SELECT * FROM orders /*db.system.name='postgresql',service.name='orders'*/;"
     },
     {
       "name": "Append skips statement ending with unterminated dash comment",
@@ -328,7 +328,7 @@
         }
       },
       "sql": "SELECT 1 -- explanation\n",
-      "expected_sql": "SELECT 1 -- explanation\n/*db_service='postgresql',service='orders'*/"
+      "expected_sql": "SELECT 1 -- explanation\n/*db.system.name='postgresql',service.name='orders'*/"
     },
     {
       "name": "Append skips MySQL statement ending with unterminated hash comment",
@@ -362,7 +362,7 @@
         }
       },
       "sql": "SELECT 1 # explanation\n",
-      "expected_sql": "SELECT 1 # explanation\n/*db_service='mysql',service='orders'*/"
+      "expected_sql": "SELECT 1 # explanation\n/*db.system.name='mysql',service.name='orders'*/"
     },
     {
       "name": "Boundary duplicate guard skips SQL with existing Beacon comment",
@@ -379,8 +379,8 @@
         },
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
       },
-      "sql": "/*service='orders'*/ SELECT 1;",
-      "expected_sql": "/*service='orders'*/ SELECT 1;"
+      "sql": "/*service.name='orders'*/ SELECT 1;",
+      "expected_sql": "/*service.name='orders'*/ SELECT 1;"
     },
     {
       "name": "String literal containing comment-like markers is still annotated",
@@ -396,8 +396,8 @@
           "db.system.name": "postgresql"
         }
       },
-      "sql": "SELECT '/*service=''fake''*/';",
-      "expected_sql": "/*db_service='postgresql',service='orders'*/ SELECT '/*service=''fake''*/';"
+      "sql": "SELECT '/*service.name=''fake''*/';",
+      "expected_sql": "/*db.system.name='postgresql',service.name='orders'*/ SELECT '/*service.name=''fake''*/';"
     },
     {
       "name": "Non-Phase-1 database system leaves SQL unmodified",
