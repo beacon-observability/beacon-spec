@@ -130,7 +130,14 @@ function formatComment(attributes = {}, traceparent = null) {
 
 function scanSql(sql, dbSystem) {
   const isMySqlFamily = dbSystem === 'mysql' || dbSystem === 'mariadb';
+  const isPostgres = dbSystem === 'postgresql';
+  const isSqlServer = dbSystem === 'microsoft.sql_server';
   let inSingleQuote = false;
+  let singleQuoteBackslashEscape = false;
+  let inDoubleQuote = false;
+  let inBacktick = false;
+  let inBracket = false;
+  let dollarTag = null;
   let inBlockComment = false;
   let inLineComment = false;
   let blockStart = -1;
@@ -142,12 +149,18 @@ function scanSql(sql, dbSystem) {
   let lastNonWsIsUncommentedSemicolon = false;
   let trailingSemicolonIndex = -1;
 
+  const markToken = (text) => {
+    lastNonWsIsUncommentedSemicolon = false;
+    trailingSemicolonIndex = -1;
+    if (lastBlockComment !== null) afterLastBlockNonWs += text;
+  };
+
   for (let i = 0; i < sql.length; i += 1) {
     const ch = sql[i];
     const next = i + 1 < sql.length ? sql[i + 1] : '';
 
     if (inLineComment) {
-      if (ch === '\n' || ch === '\r') inLineComment = false;
+      if (ch === '\n' || (!isMySqlFamily && ch === '\r')) inLineComment = false;
       continue;
     }
 
@@ -164,12 +177,44 @@ function scanSql(sql, dbSystem) {
     }
 
     if (inSingleQuote) {
-      if (isMySqlFamily && ch === '\\') i += 1;
+      if ((isMySqlFamily || singleQuoteBackslashEscape) && ch === '\\') i += 1;
       else if (ch === '\'' && next === '\'') i += 1;
-      else if (ch === '\'') inSingleQuote = false;
-      lastNonWsIsUncommentedSemicolon = false;
-      trailingSemicolonIndex = -1;
-      if (lastBlockComment !== null) afterLastBlockNonWs += ch;
+      else if (ch === '\'') {
+        inSingleQuote = false;
+        singleQuoteBackslashEscape = false;
+      }
+      markToken(ch);
+      continue;
+    }
+
+    if (inDoubleQuote) {
+      if (isMySqlFamily && ch === '\\') i += 1;
+      else if (ch === '"' && next === '"') i += 1;
+      else if (ch === '"') inDoubleQuote = false;
+      markToken(ch);
+      continue;
+    }
+
+    if (inBacktick) {
+      if (ch === '`' && next === '`') i += 1;
+      else if (ch === '`') inBacktick = false;
+      markToken(ch);
+      continue;
+    }
+
+    if (inBracket) {
+      if (ch === ']' && next === ']') i += 1;
+      else if (ch === ']') inBracket = false;
+      markToken(ch);
+      continue;
+    }
+
+    if (dollarTag !== null) {
+      if (sql.startsWith(dollarTag, i)) {
+        i += dollarTag.length - 1;
+        dollarTag = null;
+      }
+      markToken(ch);
       continue;
     }
 
@@ -178,34 +223,61 @@ function scanSql(sql, dbSystem) {
 
     if (ch === '\'') {
       inSingleQuote = true;
-      lastNonWsIsUncommentedSemicolon = false;
-      trailingSemicolonIndex = -1;
-      if (lastBlockComment !== null) afterLastBlockNonWs += ch;
+      singleQuoteBackslashEscape = isPostgres
+        && i > 0
+        && (sql[i - 1] === 'E' || sql[i - 1] === 'e')
+        && (i === 1 || !/[A-Za-z0-9_$]/.test(sql[i - 2]));
+      markToken(ch);
       continue;
     }
 
-    if (ch === '-' && next === '-') {
-      inLineComment = true;
-      lastNonWsIsUncommentedSemicolon = false;
-      trailingSemicolonIndex = -1;
-      if (lastBlockComment !== null) afterLastBlockNonWs += '--';
-      i += 1;
+    if (ch === '"') {
+      inDoubleQuote = true;
+      markToken(ch);
       continue;
+    }
+
+    if (isMySqlFamily && ch === '`') {
+      inBacktick = true;
+      markToken(ch);
+      continue;
+    }
+
+    if (isSqlServer && ch === '[') {
+      inBracket = true;
+      markToken(ch);
+      continue;
+    }
+
+    if (isPostgres && ch === '$' && (i === 0 || !/[A-Za-z0-9_$]/.test(sql[i - 1]))) {
+      const match = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i));
+      if (match) {
+        dollarTag = match[0];
+        i += dollarTag.length - 1;
+        markToken(ch);
+        continue;
+      }
+    }
+
+    if (ch === '-' && next === '-') {
+      if (!isMySqlFamily || i + 2 === sql.length || sql.charCodeAt(i + 2) <= 0x20) {
+        inLineComment = true;
+        markToken('--');
+        i += 1;
+        continue;
+      }
     }
 
     if (isMySqlFamily && ch === '#') {
       inLineComment = true;
-      lastNonWsIsUncommentedSemicolon = false;
-      trailingSemicolonIndex = -1;
-      if (lastBlockComment !== null) afterLastBlockNonWs += '#';
+      markToken('#');
       continue;
     }
 
     if (ch === '/' && next === '*') {
       inBlockComment = true;
       blockStart = i;
-      lastNonWsIsUncommentedSemicolon = false;
-      trailingSemicolonIndex = -1;
+      markToken('');
       if (i + 2 < sql.length && sql[i + 2] === '+') hasHintBlock = true;
       i += 1;
       continue;
@@ -218,13 +290,12 @@ function scanSql(sql, dbSystem) {
       continue;
     }
 
-    lastNonWsIsUncommentedSemicolon = false;
-    trailingSemicolonIndex = -1;
-    if (lastBlockComment !== null) afterLastBlockNonWs += ch;
+    markToken(ch);
   }
 
   return {
     endsInLineComment: inLineComment,
+    unclosedDelimiter: inSingleQuote || inDoubleQuote || inBacktick || inBracket || inBlockComment || dollarTag !== null,
     hasHintBlock,
     leadingBlockComment,
     trailingBlockComment:
@@ -273,8 +344,8 @@ function applyDbmComment(config, context, sql) {
 
   if (!mustAppend) return `${leadingWs}${comment} ${leadingTrimmed}`;
 
-  // Evaluate active trailing single-line comment guard before checking trailing ';'.
-  if (scan.endsInLineComment) return sql;
+  // Evaluate active trailing single-line comment and unclosed-delimiter guards before checking trailing ';'.
+  if (scan.endsInLineComment || scan.unclosedDelimiter) return sql;
 
   if (scan.trailingSemicolonIndex !== -1) {
     const beforeSemi = sql.slice(0, scan.trailingSemicolonIndex);
@@ -368,6 +439,47 @@ assert.equal(
     'SELECT 1 -- note;\n',
   ),
   "SELECT 1 -- note;\n/*db.system.name='postgresql',service.name='orders'*/",
+);
+
+// Unclosed delimiter skips append safely; dialect identifiers/dollar-quotes protect comment boundaries.
+assert.equal(
+  applyDbmComment(
+    { propagation_mode: 'service', always_append_sql_comment: true },
+    {
+      supported: true,
+      span_kind: 'CLIENT',
+      statement_type: 'direct',
+      attributes: { 'service.name': 'orders', 'db.system.name': 'postgresql' },
+    },
+    "SELECT 'unclosed",
+  ),
+  "SELECT 'unclosed",
+);
+assert.equal(
+  applyDbmComment(
+    { propagation_mode: 'service', always_append_sql_comment: true },
+    {
+      supported: true,
+      span_kind: 'CLIENT',
+      statement_type: 'direct',
+      attributes: { 'service.name': 'orders', 'db.system.name': 'postgresql' },
+    },
+    'SELECT $$--$$ AS s;',
+  ),
+  "SELECT $$--$$ AS s /*db.system.name='postgresql',service.name='orders'*/;",
+);
+assert.equal(
+  applyDbmComment(
+    { propagation_mode: 'service', always_append_sql_comment: true },
+    {
+      supported: true,
+      span_kind: 'CLIENT',
+      statement_type: 'direct',
+      attributes: { 'service.name': 'orders', 'db.system.name': 'microsoft.sql_server' },
+    },
+    "SELECT [it's] FROM t -- note;",
+  ),
+  "SELECT [it's] FROM t -- note;",
 );
 
 console.log(

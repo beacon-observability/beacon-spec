@@ -929,6 +929,132 @@
       },
       "sql": "SELECT 1 /*service.name='orders'*/;",
       "expected_sql": "SELECT 1 /*service.name='orders'*/;"
+    },
+    {
+      "name": "MySQL append treats double-dash without trailing whitespace or control char as arithmetic",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1--1;",
+      "expected_sql": "SELECT 1--1 /*db.system.name='mysql',service.name='orders'*/;"
+    },
+    {
+      "name": "PostgreSQL append ignores apostrophe inside double-quoted identifier and skips trailing dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT \"it's\" -- note;",
+      "expected_sql": "SELECT \"it's\" -- note;"
+    },
+    {
+      "name": "PostgreSQL append respects E-escape single-quoted string literal and skips trailing dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT E'it\\'s' -- note;",
+      "expected_sql": "SELECT E'it\\'s' -- note;"
+    },
+    {
+      "name": "MySQL append ignores apostrophe inside backtick identifier and skips trailing dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT `it's` -- note;",
+      "expected_sql": "SELECT `it's` -- note;"
+    },
+    {
+      "name": "MySQL append skips hash comment ending only with bare carriage return",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1 # note\r",
+      "expected_sql": "SELECT 1 # note\r"
+    },
+    {
+      "name": "MySQL append succeeds after CRLF-terminated hash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1 # note\r\n",
+      "expected_sql": "SELECT 1 # note\r\n/*db.system.name='mysql',service.name='orders'*/"
+    },
+    {
+      "name": "PostgreSQL append succeeds after bare carriage-return-terminated dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1 -- note\r",
+      "expected_sql": "SELECT 1 -- note\r/*db.system.name='postgresql',service.name='orders'*/"
     }
   ]
 }
