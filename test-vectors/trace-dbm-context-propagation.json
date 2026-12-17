@@ -155,13 +155,13 @@
       "expected_sql": "/*db_service='postgresql',service='orders',traceparent='00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00'*/ SELECT 1;"
     },
     {
-      "name": "PreparedStatement in full mode downgrades to service-only without traceparent",
+      "name": "PreparedStatement in full mode downgrades to service-only without an active span",
       "config": {
         "propagation_mode": "full",
         "always_append_sql_comment": false
       },
       "context": {
-        "span_kind": "CLIENT",
+        "span_kind": null,
         "statement_type": "prepared",
         "attributes": {
           "service.name": "orders",
@@ -175,6 +175,24 @@
       },
       "sql": "SELECT * FROM orders WHERE id = ?",
       "expected_sql": "/*db_host='db.internal',db_name='orders',db_service='postgresql',env='prod',service='orders',version='1.0.0'*/ SELECT * FROM orders WHERE id = ?"
+    },
+    {
+      "name": "Service-level propagation succeeds without an active database span",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "span_kind": null,
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "deployment.environment.name": "prod",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*db_service='postgresql',env='prod',service='orders'*/ SELECT 1;"
     },
     {
       "name": "Always append without trailing semicolon",

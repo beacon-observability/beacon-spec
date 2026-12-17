@@ -105,7 +105,7 @@ When **appending**:
 
 Producers MUST leave the SQL unmodified when any of the following holds:
 
-- `BEACON_DBM_PROPAGATION_MODE=disabled`, or the span is not `SpanKind.CLIENT`.
+- `BEACON_DBM_PROPAGATION_MODE=disabled`, or the operation is not executed through a supported synchronous SQL client instrumentation (if a span is attached to the operation, it MUST be `SpanKind.CLIENT`; static `service`-level metadata MUST still be injected when no active database span exists, such as during `prepare*` or when tracing is disabled).
 - The normalized target database system is not one of `postgresql`, `mysql`, or `mariadb`.
 - The SQL is null, empty, blank (ASCII whitespace only), or contains only `;` and ASCII whitespace.
 - The target database is `postgresql` and the SQL (ignoring leading ASCII whitespace) starts with `{` (driver escape syntax such as `{call ...}`).
