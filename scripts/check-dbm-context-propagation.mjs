@@ -143,6 +143,7 @@ function scanSql(sql, dbSystem) {
   let dollarTag = null;
   let blockCommentDepth = 0;
   let inLineComment = false;
+  let ambiguousDelimiter = false;
   let blockStart = -1;
   let firstNonWsAt = -1;
   let leadingBlockComment = null;
@@ -187,8 +188,10 @@ function scanSql(sql, dbSystem) {
     }
 
     if (inSingleQuote) {
-      if ((isMySqlFamily || singleQuoteBackslashEscape) && ch === '\\') i += 1;
-      else if (ch === '\'' && next === '\'') i += 1;
+      if ((isMySqlFamily || singleQuoteBackslashEscape) && ch === '\\') {
+        if (isMySqlFamily) ambiguousDelimiter = true;
+        i += 1;
+      } else if (ch === '\'' && next === '\'') i += 1;
       else if (ch === '\'') {
         inSingleQuote = false;
         singleQuoteBackslashEscape = false;
@@ -207,8 +210,10 @@ function scanSql(sql, dbSystem) {
     }
 
     if (inDoubleQuote) {
-      if (isMySqlFamily && ch === '\\') i += 1;
-      else if (ch === '"' && next === '"') i += 1;
+      if (isMySqlFamily && ch === '\\') {
+        ambiguousDelimiter = true;
+        i += 1;
+      } else if (ch === '"' && next === '"') i += 1;
       else if (ch === '"') inDoubleQuote = false;
       markToken(ch);
       continue;
@@ -324,7 +329,7 @@ function scanSql(sql, dbSystem) {
 
   return {
     endsInLineComment: inLineComment,
-    unclosedDelimiter: inSingleQuote || oracleQuoteEnd !== null || inDoubleQuote || inBacktick || inBracket || blockCommentDepth > 0 || dollarTag !== null,
+    unclosedDelimiter: inSingleQuote || oracleQuoteEnd !== null || inDoubleQuote || inBacktick || inBracket || blockCommentDepth > 0 || dollarTag !== null || ambiguousDelimiter,
     hasHintBlock,
     leadingBlockComment,
     trailingBlockComment:

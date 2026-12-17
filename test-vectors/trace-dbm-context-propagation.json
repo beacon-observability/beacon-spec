@@ -690,7 +690,7 @@
       "expected_sql": "SELECT 'it''s -- ok' AS msg /*db.system.name='postgresql',service.name='orders'*/;"
     },
     {
-      "name": "Append on MySQL respects backslash-escaped quote inside single-quoted string literal",
+      "name": "Append on MySQL conservatively skips quoted string containing backslash across SQL modes",
       "config": {
         "propagation_mode": "service",
         "always_append_sql_comment": true
@@ -704,8 +704,8 @@
           "db.system.name": "mysql"
         }
       },
-      "sql": "SELECT 'it\\'s # ok' AS msg;",
-      "expected_sql": "SELECT 'it\\'s # ok' AS msg /*db.system.name='mysql',service.name='orders'*/;"
+      "sql": "SELECT '\\' AS x -- note';",
+      "expected_sql": "SELECT '\\' AS x -- note';"
     },
     {
       "name": "SQL Server prepared statement falls back to append with static service-only comment",
