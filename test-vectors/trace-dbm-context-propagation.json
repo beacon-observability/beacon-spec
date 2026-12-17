@@ -289,7 +289,7 @@
       "expected_sql": "SELECT 1 /*service='orders'*/;  \n"
     },
     {
-      "name": "Append preserves trailing whitespace without semicolon",
+      "name": "Append at end preserves trailing whitespace without semicolon",
       "config": {
         "propagation_mode": "service",
         "comment_position": "append",
@@ -308,7 +308,29 @@
         }
       },
       "sql": "SELECT 1  \n",
-      "expected_sql": "SELECT 1 /*service='orders'*/  \n"
+      "expected_sql": "SELECT 1  \n/*service='orders'*/"
+    },
+    {
+      "name": "Append succeeds after trailing line comment terminated only by newline",
+      "config": {
+        "propagation_mode": "service",
+        "comment_position": "append",
+        "comment_databases": ["postgresql", "mysql", "mariadb"],
+        "only_sampled_traceparent": true,
+        "max_sql_length": 4096,
+        "include_route": false
+      },
+      "context": {
+        "db_system": "postgresql",
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "sampled": true,
+        "fields": {
+          "service": "orders"
+        }
+      },
+      "sql": "SELECT 1 -- explanation\n",
+      "expected_sql": "SELECT 1 -- explanation\n/*service='orders'*/"
     },
     {
       "name": "Prepend on standard SELECT",
