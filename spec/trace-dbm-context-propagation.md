@@ -44,8 +44,17 @@ Beacon DBM context propagation serves two distinct correlation goals:
 
 | Environment variable | Value | Default | Meaning |
 | --- | --- | --- | --- |
-| `BEACON_DBM_PROPAGATION_MODE` | `disabled` \| `service` \| `full` | `disabled` | Controls DBM context propagation mode. |
-| `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT` | `false` \| `true` | `false` | When `false`, prepends comments by default so long-SQL tail truncation preserves metadata; when `true`, always appends comments at the end. |
+| `BEACON_DBM_PROPAGATION_MODE` | `disabled` \| `service` \| `full` | `disabled` | Master switch enabling or disabling SQL comment injection: `disabled` turns SQL comment injection off completely; `service` enables SQL comment injection with static service and database target metadata; `full` enables service/database metadata plus W3C `traceparent` on eligible direct statement executions (prepared statements still receive static `service`-level comments only). |
+| `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT` | `false` \| `true` | `false` | Controls comment placement **only when `BEACON_DBM_PROPAGATION_MODE` is `service` or `full`** (ignored when `disabled`, where no comments are injected). When enabled and `false` (default), prepends comments so long-SQL tail truncation preserves metadata; when enabled and `true`, always appends comments at the end. |
+
+```sh
+# Enable service-level SQL comment injection (default: disabled)
+export BEACON_DBM_PROPAGATION_MODE='service'
+
+# Or enable execution-level traceparent + service SQL comments, always appended
+export BEACON_DBM_PROPAGATION_MODE='full'
+export BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT='true'
+```
 
 ### Parsing and precedence rules
 
@@ -86,7 +95,7 @@ A Beacon DBM SQL comment uses SQLCommenter-compatible block comment syntax:
 
 ### Comment placement
 
-By default (`BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=false`), producers **prepend** the comment (`/*...*/ <sql>`, preserving any leading ASCII whitespace before `<comment>`).
+When SQL comment propagation is enabled (`BEACON_DBM_PROPAGATION_MODE` is `service` or `full`) and `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=false` (the default), producers **prepend** the comment (`/*...*/ <sql>`, preserving any leading ASCII whitespace before `<comment>`). When `BEACON_DBM_PROPAGATION_MODE=disabled`, no comments are injected regardless of `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`.
 
 Producers MUST switch to **append** placement when any of the following holds:
 

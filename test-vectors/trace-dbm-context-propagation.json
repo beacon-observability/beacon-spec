@@ -416,6 +416,24 @@
       },
       "sql": "SELECT 1 FROM DUAL",
       "expected_sql": "SELECT 1 FROM DUAL"
+    },
+    {
+      "name": "Disabled mode leaves SQL unmodified even when always_append is true",
+      "config": {
+        "propagation_mode": "disabled",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
     }
   ]
 }
