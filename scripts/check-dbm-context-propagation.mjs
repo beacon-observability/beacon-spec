@@ -132,13 +132,16 @@ function scanSql(sql, dbSystem) {
   const isMySqlFamily = dbSystem === 'mysql' || dbSystem === 'mariadb';
   const isPostgres = dbSystem === 'postgresql';
   const isSqlServer = dbSystem === 'microsoft.sql_server';
+  const isOracle = dbSystem === 'oracle.db';
+  const isPgIdentChar = (idx) => idx >= 0 && (sql.charCodeAt(idx) >= 0x80 || /[A-Za-z0-9_$]/.test(sql[idx]));
   let inSingleQuote = false;
   let singleQuoteBackslashEscape = false;
+  let oracleQuoteEnd = null;
   let inDoubleQuote = false;
   let inBacktick = false;
   let inBracket = false;
   let dollarTag = null;
-  let inBlockComment = false;
+  let blockCommentDepth = 0;
   let inLineComment = false;
   let blockStart = -1;
   let firstNonWsAt = -1;
@@ -164,13 +167,20 @@ function scanSql(sql, dbSystem) {
       continue;
     }
 
-    if (inBlockComment) {
+    if (blockCommentDepth > 0) {
+      if ((isPostgres || isSqlServer) && ch === '/' && next === '*') {
+        blockCommentDepth += 1;
+        i += 1;
+        continue;
+      }
       if (ch === '*' && next === '/') {
-        inBlockComment = false;
-        const blockText = sql.slice(blockStart, i + 2);
-        if (firstNonWsAt === blockStart) leadingBlockComment = blockText;
-        lastBlockComment = blockText;
-        afterLastBlockNonWs = '';
+        blockCommentDepth -= 1;
+        if (blockCommentDepth === 0) {
+          const blockText = sql.slice(blockStart, i + 2);
+          if (firstNonWsAt === blockStart) leadingBlockComment = blockText;
+          lastBlockComment = blockText;
+          afterLastBlockNonWs = '';
+        }
         i += 1;
       }
       continue;
@@ -182,6 +192,15 @@ function scanSql(sql, dbSystem) {
       else if (ch === '\'') {
         inSingleQuote = false;
         singleQuoteBackslashEscape = false;
+      }
+      markToken(ch);
+      continue;
+    }
+
+    if (oracleQuoteEnd !== null) {
+      if (ch === oracleQuoteEnd && next === '\'') {
+        oracleQuoteEnd = null;
+        i += 1;
       }
       markToken(ch);
       continue;
@@ -222,11 +241,21 @@ function scanSql(sql, dbSystem) {
     if (firstNonWsAt === -1) firstNonWsAt = i;
 
     if (ch === '\'') {
+      if (isOracle && i > 0 && (sql[i - 1] === 'q' || sql[i - 1] === 'Q') && i + 1 < sql.length) {
+        const prefixIdx = (i >= 2 && (sql[i - 2] === 'n' || sql[i - 2] === 'N')) ? i - 2 : i - 1;
+        if (!isPgIdentChar(prefixIdx - 1)) {
+          const openDelim = sql[i + 1];
+          oracleQuoteEnd = { '[': ']', '{': '}', '(': ')', '<': '>' }[openDelim] ?? openDelim;
+          i += 1;
+          markToken(ch);
+          continue;
+        }
+      }
       inSingleQuote = true;
       singleQuoteBackslashEscape = isPostgres
         && i > 0
         && (sql[i - 1] === 'E' || sql[i - 1] === 'e')
-        && (i === 1 || !/[A-Za-z0-9_$]/.test(sql[i - 2]));
+        && !isPgIdentChar(i - 2);
       markToken(ch);
       continue;
     }
@@ -249,8 +278,8 @@ function scanSql(sql, dbSystem) {
       continue;
     }
 
-    if (isPostgres && ch === '$' && (i === 0 || !/[A-Za-z0-9_$]/.test(sql[i - 1]))) {
-      const match = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i));
+    if (isPostgres && ch === '$' && !isPgIdentChar(i - 1)) {
+      const match = /^\$(?:[A-Za-z_\u0080-\u{10FFFF}][A-Za-z0-9_\u0080-\u{10FFFF}]*)?\$/u.exec(sql.slice(i));
       if (match) {
         dollarTag = match[0];
         i += dollarTag.length - 1;
@@ -275,7 +304,7 @@ function scanSql(sql, dbSystem) {
     }
 
     if (ch === '/' && next === '*') {
-      inBlockComment = true;
+      blockCommentDepth = 1;
       blockStart = i;
       markToken('');
       if (i + 2 < sql.length && sql[i + 2] === '+') hasHintBlock = true;
@@ -295,7 +324,7 @@ function scanSql(sql, dbSystem) {
 
   return {
     endsInLineComment: inLineComment,
-    unclosedDelimiter: inSingleQuote || inDoubleQuote || inBacktick || inBracket || inBlockComment || dollarTag !== null,
+    unclosedDelimiter: inSingleQuote || oracleQuoteEnd !== null || inDoubleQuote || inBacktick || inBracket || blockCommentDepth > 0 || dollarTag !== null,
     hasHintBlock,
     leadingBlockComment,
     trailingBlockComment:

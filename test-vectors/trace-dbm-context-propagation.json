@@ -1055,6 +1055,78 @@
       },
       "sql": "SELECT 1 -- note\r",
       "expected_sql": "SELECT 1 -- note\r/*db.system.name='postgresql',service.name='orders'*/"
+    },
+    {
+      "name": "PostgreSQL append tracks nested block comments and skips trailing dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1 /* outer /* inner */ ' */ -- note';",
+      "expected_sql": "SELECT 1 /* outer /* inner */ ' */ -- note';"
+    },
+    {
+      "name": "PostgreSQL append does not treat dollar inside non-ASCII identifier as dollar-quoted string",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1 AS 列$$;",
+      "expected_sql": "SELECT 1 AS 列$$ /*db.system.name='postgresql',service.name='orders'*/;"
+    },
+    {
+      "name": "PostgreSQL append handles non-ASCII dollar-quoted tag containing double-dash",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT $标签$--$标签$;",
+      "expected_sql": "SELECT $标签$--$标签$ /*db.system.name='postgresql',service.name='orders'*/;"
+    },
+    {
+      "name": "Oracle append handles alternative q-quote delimiter containing single quote",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "oracle.db"
+        }
+      },
+      "sql": "SELECT q'[it's]' FROM dual;",
+      "expected_sql": "SELECT q'[it's]' FROM dual /*db.system.name='oracle.db',service.name='orders'*/;"
     }
   ]
 }
