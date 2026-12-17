@@ -1,6 +1,7 @@
 {
   "spec": "spec/trace-dbm-context-propagation.md",
-  "supported_databases": ["postgresql", "mysql", "mariadb"],
+  "phase1_baseline_databases": ["postgresql", "mysql", "mariadb"],
+  "plan_cache_sensitive_databases": ["oracle.db", "microsoft.sql_server"],
   "config_cases": [
     {
       "name": "Default unset configuration",
@@ -400,12 +401,13 @@
       "expected_sql": "/*db.system.name='postgresql',service.name='orders'*/ SELECT '/*service.name=''fake''*/';"
     },
     {
-      "name": "Non-Phase-1 database system leaves SQL unmodified",
+      "name": "Plan-cache-sensitive engine (oracle.db) in full mode downgrades to service-only without traceparent",
       "config": {
         "propagation_mode": "full",
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -415,7 +417,63 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
       },
       "sql": "SELECT 1 FROM DUAL",
-      "expected_sql": "SELECT 1 FROM DUAL"
+      "expected_sql": "/*db.system.name='oracle.db',service.name='orders'*/ SELECT 1 FROM DUAL"
+    },
+    {
+      "name": "Plan-cache-sensitive engine (microsoft.sql_server) in full mode downgrades to service-only without traceparent",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system": "mssql"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*db.system.name='microsoft.sql_server',service.name='orders'*/ SELECT 1;"
+    },
+    {
+      "name": "Additional verified SQL engine (oceanbase) uses common contract without spec changes",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "oceanbase"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*db.system.name='oceanbase',service.name='orders'*/ SELECT 1;"
+    },
+    {
+      "name": "Unsupported instrumentation leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": false,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
     },
     {
       "name": "Disabled mode leaves SQL unmodified even when always_append is true",
