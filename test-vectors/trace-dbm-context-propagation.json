@@ -66,6 +66,77 @@
         "always_append_sql_comment": false,
         "warn_once": true
       }
+    },
+    {
+      "name": "Empty BEACON_DBM_PROPAGATION_MODE is treated as unset without warning",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "",
+        "BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT": ""
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "disabled",
+        "always_append_sql_comment": false,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Whitespace-only BEACON_DBM_PROPAGATION_MODE and always_append are treated as unset without warning",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": " \t ",
+        "BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT": " \r\n "
+      },
+      "properties": {},
+      "expected": {
+        "propagation_mode": "disabled",
+        "always_append_sql_comment": false,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Blank runtime property falls through to valid environment variable without warning",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service",
+        "BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT": "true"
+      },
+      "properties": {
+        "beacon.dbm.propagation.mode": "   ",
+        "beacon.dbm.always-append-sql-comment": " \t "
+      },
+      "expected": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true,
+        "warn_once": false
+      }
+    },
+    {
+      "name": "Invalid propagation mode runtime property fails closed to default without falling through to valid environment variable",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service"
+      },
+      "properties": {
+        "beacon.dbm.propagation.mode": "invalid"
+      },
+      "expected": {
+        "propagation_mode": "disabled",
+        "always_append_sql_comment": false,
+        "warn_once": true
+      }
+    },
+    {
+      "name": "Invalid always_append runtime property fails closed to default without falling through to valid environment variable",
+      "env": {
+        "BEACON_DBM_PROPAGATION_MODE": "service",
+        "BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT": "true"
+      },
+      "properties": {
+        "beacon.dbm.always-append-sql-comment": "invalid"
+      },
+      "expected": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false,
+        "warn_once": true
+      }
     }
   ],
   "format_cases": [
@@ -121,6 +192,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -144,6 +216,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -162,6 +235,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": null,
         "statement_type": "prepared",
         "attributes": {
@@ -184,6 +258,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": null,
         "statement_type": "direct",
         "attributes": {
@@ -202,6 +277,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -219,6 +295,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -236,6 +313,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -253,6 +331,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -270,6 +349,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -287,6 +367,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -304,6 +385,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -321,6 +403,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -338,6 +421,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -355,6 +439,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -372,6 +457,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -390,6 +476,7 @@
         "always_append_sql_comment": false
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -482,6 +569,7 @@
         "always_append_sql_comment": true
       },
       "context": {
+        "supported": true,
         "span_kind": "CLIENT",
         "statement_type": "direct",
         "attributes": {
@@ -492,6 +580,355 @@
       },
       "sql": "SELECT 1;",
       "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Append skips statement with semicolon inside trailing dash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1 -- note;",
+      "expected_sql": "SELECT 1 -- note;"
+    },
+    {
+      "name": "Prepend fallback to append skips CALL statement ending with dash comment containing semicolon",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "CALL refresh_inventory(); -- note;",
+      "expected_sql": "CALL refresh_inventory(); -- note;"
+    },
+    {
+      "name": "Append skips MySQL statement with semicolon inside trailing hash comment",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 1 # note;",
+      "expected_sql": "SELECT 1 # note;"
+    },
+    {
+      "name": "Append inserts before semicolon when dash sequence is inside single-quoted string literal",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT '--' AS dash;",
+      "expected_sql": "SELECT '--' AS dash /*db.system.name='postgresql',service.name='orders'*/;"
+    },
+    {
+      "name": "Append on MySQL inserts before semicolon when hash character is inside single-quoted string literal",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT '#' AS hash;",
+      "expected_sql": "SELECT '#' AS hash /*db.system.name='mysql',service.name='orders'*/;"
+    },
+    {
+      "name": "Append inserts before semicolon when SQL escaped quote precedes dash sequence inside string literal",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 'it''s -- ok' AS msg;",
+      "expected_sql": "SELECT 'it''s -- ok' AS msg /*db.system.name='postgresql',service.name='orders'*/;"
+    },
+    {
+      "name": "Append on MySQL respects backslash-escaped quote inside single-quoted string literal",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "mysql"
+        }
+      },
+      "sql": "SELECT 'it\\'s # ok' AS msg;",
+      "expected_sql": "SELECT 'it\\'s # ok' AS msg /*db.system.name='mysql',service.name='orders'*/;"
+    },
+    {
+      "name": "SQL Server prepared statement falls back to append with static service-only comment",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": null,
+        "statement_type": "prepared",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "microsoft.sql_server"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT * FROM orders WHERE id = ?;",
+      "expected_sql": "SELECT * FROM orders WHERE id = ? /*db.system.name='microsoft.sql_server',service.name='orders'*/;"
+    },
+    {
+      "name": "SQL Server escape call falls back to append with static service-only comment",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "microsoft.sql_server"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "{call process_order(?)}",
+      "expected_sql": "{call process_order(?)} /*db.system.name='microsoft.sql_server',service.name='orders'*/"
+    },
+    {
+      "name": "Non-CLIENT INTERNAL span leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "INTERNAL",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Non-CLIENT SERVER span leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "SERVER",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Missing database system leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders"
+        }
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Blank database system leaves SQL unmodified",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": " \t ",
+          "db.system": ""
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "SELECT 1;"
+    },
+    {
+      "name": "Empty SQL is left unmodified",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "",
+      "expected_sql": ""
+    },
+    {
+      "name": "Whitespace-only SQL is left unmodified",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": "   ",
+      "expected_sql": "   "
+    },
+    {
+      "name": "Semicolon-only SQL is left unmodified",
+      "config": {
+        "propagation_mode": "service",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        }
+      },
+      "sql": " ; ",
+      "expected_sql": " ; "
+    },
+    {
+      "name": "Full mode direct statement without traceparent downgrades to service-only comment",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": null,
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": null
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*db.system.name='postgresql',service.name='orders'*/ SELECT 1;"
+    },
+    {
+      "name": "Full mode direct statement with invalid traceparent downgrades to service-only comment",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": false
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": "00-00000000000000000000000000000000-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1;",
+      "expected_sql": "/*db.system.name='postgresql',service.name='orders'*/ SELECT 1;"
+    },
+    {
+      "name": "Append-boundary duplicate guard skips SQL with trailing Beacon comment before semicolon",
+      "config": {
+        "propagation_mode": "full",
+        "always_append_sql_comment": true
+      },
+      "context": {
+        "supported": true,
+        "span_kind": "CLIENT",
+        "statement_type": "direct",
+        "attributes": {
+          "service.name": "orders",
+          "db.system.name": "postgresql"
+        },
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+      },
+      "sql": "SELECT 1 /*service.name='orders'*/;",
+      "expected_sql": "SELECT 1 /*service.name='orders'*/;"
     }
   ]
 }
