@@ -179,7 +179,13 @@ snapshot whose parts were all accepted locally.
 
 A valid empty list is a complete empty snapshot and can clear a previous
 inventory. Failed collection or scan errors emit no snapshot and leave the
-publication baseline intact.
+publication baseline intact. A runtime that is still starting may defer the
+first scan until ready. Once ready, a successful first empty scan MUST publish
+and start the normal collection interval. After partial or total local admission
+failure, keep a pending publication until all parts of a current snapshot are
+admitted, even across failed scans or a return to the last accepted content.
+See the [publication scenarios](../../test-vectors/sbom-publication-v2.json).
+Local output limits and remote batch limits apply independently.
 
 ### Multipart assembly
 

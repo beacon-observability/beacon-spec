@@ -17,6 +17,23 @@
   },
   "vectors": [
     {
+      "name": "first successful empty scan after unavailable inventory",
+      "collections": [
+        {"elapsed_seconds": 0, "dependencies": null, "publish": false},
+        {"elapsed_seconds": 300, "dependencies": [], "publish": true},
+        {"elapsed_seconds": 600, "dependencies": [], "publish": false}
+      ]
+    },
+    {
+      "name": "complete admission failure retries even a return to the baseline",
+      "collections": [
+        {"elapsed_seconds": 0, "dependencies": ["library_a"], "publish": true},
+        {"elapsed_seconds": 300, "dependencies": ["library_b"], "admission": "failed", "publish": true},
+        {"elapsed_seconds": 600, "dependencies": ["library_a"], "publish": true},
+        {"elapsed_seconds": 900, "dependencies": ["library_a"], "publish": false}
+      ]
+    },
+    {
       "name": "resend only when due and ignore dependency order",
       "collections": [
         {"elapsed_seconds": 0, "dependencies": ["library_a", "library_b"], "publish": true},
