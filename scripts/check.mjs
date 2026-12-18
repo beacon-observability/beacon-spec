@@ -7,6 +7,7 @@ import './check-siem.mjs';
 import './check-log-record.mjs';
 import './check-sbom-publication.mjs';
 import './check-security-wire.mjs';
+import './check-dbm-context-propagation.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (path) => JSON.parse(readFileSync(resolve(root, path), 'utf8'));
