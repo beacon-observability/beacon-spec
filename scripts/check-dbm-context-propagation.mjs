@@ -520,3 +520,56 @@ console.log(
   `PASS: DBM context propagation (${vectors.config_cases.length} config, `
   + `${vectors.format_cases.length} format, ${vectors.sql_cases.length} sql vectors).`,
 );
+
+// Check submission snapshots independently of the order of terminal signals.
+const asyncVectors = json('test-vectors/trace-dbm-context-propagation-async.json');
+assert.equal(asyncVectors.spec, vectors.spec);
+assert.equal(typeof asyncVectors.sql, 'string');
+assert(asyncVectors.scenarios.length > 0);
+assertUniqueNames(asyncVectors.scenarios, 'async scenarios');
+for (const { name, system, mode, operations, signals, expected_ends } of asyncVectors.scenarios) {
+  assert(VALID_MODES.has(mode) && vectors.phase1_baseline_databases.includes(system), name);
+  assert(operations.length > 0, name);
+  const submitted = new Map();
+  const pending = new Set();
+  for (const op of operations) {
+    const { id, api, boundary, client, expected_sql } = op;
+    assert(typeof id === 'string' && id && !submitted.has(id), name);
+    assert(['callback', 'promise'].includes(api), name);
+    assert(['direct', 'prepare', 'reuse', 'unsafe'].includes(boundary), name);
+    assert(client === null || isValidTraceparent(client), name);
+    submitted.set(id, op);
+    if (boundary !== 'reuse') pending.add(id);
+    const context = {
+      supported: boundary !== 'unsafe',
+      statement_type: boundary === 'prepare' ? 'prepared' : 'direct',
+      attributes: { 'db.system.name': system },
+      span_kind: client === null ? null : 'CLIENT',
+      traceparent: client,
+    };
+    const actual = boundary === 'reuse' ? null
+      : applyDbmComment({ propagation_mode: mode }, context, asyncVectors.sql);
+    assert.equal(actual, expected_sql, `${name}: ${id}`);
+  }
+
+  const ends = [];
+  let prepared = false;
+  for (const [id, outcome] of signals) {
+    assert(submitted.has(id), name);
+    const { api, client, boundary } = submitted.get(id);
+    assert(['success', 'cancel', 'throw', api === 'callback' ? 'error' : 'reject'].includes(outcome), name);
+    assert(boundary !== 'reuse' || prepared, name);
+    if (!pending.delete(id)) continue;
+    if (client !== null) ends.push([id, outcome]);
+    if (boundary === 'prepare' && outcome === 'success' && !prepared) {
+      prepared = true;
+      for (const op of operations) {
+        if (op.boundary === 'reuse') pending.add(op.id);
+      }
+    }
+  }
+  assert(prepared || !operations.some(op => op.boundary === 'reuse'), name);
+  assert.equal(pending.size, 0, name);
+  assert.deepEqual(ends, expected_ends, name);
+}
+console.log(`PASS: DBM asynchronous submission (${asyncVectors.scenarios.length} scenarios).`);
