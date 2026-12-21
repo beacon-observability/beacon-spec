@@ -6,8 +6,8 @@ This development contract defines how Beacon propagates application service iden
 
 ### In scope (Common SQL contract and Phase 1 baseline)
 
-- The configuration settings (`BEACON_DBM_PROPAGATION_MODE`, `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`) and 8-key SQL comment wire format define a **common contract for supported synchronous SQL client instrumentations**, rather than a protocol locked to a fixed set of three database engines.
-- Adopting language repositories MUST document which database systems, drivers, and versions they support and have verified. **PostgreSQL (`postgresql`), MySQL (`mysql`), and MariaDB (`mariadb`)** are the **Phase 1 baseline engines** required for initial rollout and real-database smoke verification; other synchronous SQL engines may adopt this same contract without changing this specification once verified.
+- The configuration settings (`BEACON_DBM_PROPAGATION_MODE`, `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`) and 8-key SQL comment wire format define a common contract for supported synchronous SQL clients and [verified asynchronous submissions](#asynchronous-submission).
+- Adopting language repositories MUST document which database systems, drivers, and versions they support and have verified. **PostgreSQL (`postgresql`), MySQL (`mysql`), and MariaDB (`mariadb`)** are the **Phase 1 baseline engines** required for initial rollout and real-database smoke verification; other SQL engines may adopt this same contract without changing this specification once verified.
 - Outbound SQL comment propagation only, with zero extra database round trips.
 - Two configuration settings only: `BEACON_DBM_PROPAGATION_MODE` and `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT`.
 - Eight allowlisted comment keys only (OpenTelemetry semantic convention attribute names plus W3C `traceparent`): `db.namespace`, `db.system.alias`, `db.system.name`, `deployment.environment.name`, `server.address`, `service.name`, `service.version`, and `traceparent`.
@@ -44,7 +44,7 @@ Beacon DBM context propagation serves two distinct correlation goals:
 
 ## Phased rollout plan
 
-- **Phase 1 (Normative — Common SQL Comment Propagation)**: Synchronous SQL client contract with PostgreSQL, MySQL, and MariaDB as the required Phase 1 baseline engines, using the two configuration settings, eight allowlisted keys, prepend-by-default placement with lightweight dialect guards, prepared-statement and plan-cache `service`-only downgrades, and verification against the [shared conformance vectors][vectors] plus live PostgreSQL/MySQL smoke tests. Additional verified synchronous SQL engines can adopt the same contract without modifying this specification.
+- **Phase 1 (Normative — Common SQL Comment Propagation)**: SQL client contract with PostgreSQL, MySQL, and MariaDB as the required Phase 1 baseline engines, using the two configuration settings, eight allowlisted keys, prepend-by-default placement with lightweight dialect guards, prepared-statement and plan-cache `service`-only downgrades, and verification against the [shared conformance vectors][vectors] plus live PostgreSQL/MySQL smoke tests. Additional verified SQL engines can adopt the same contract without modifying this specification.
 - **Phase 2 (Planned — Out-of-Band Session Channels)**: Out-of-band session/client-info channels for plan-cache-sensitive engines (such as Oracle and Microsoft SQL Server) and optional opt-in prepared-statement trace attribution behind explicit opt-in flags documenting round-trip latency, connection-pool cleanup, and proxy connection-pinning trade-offs.
 
 ## Configuration
@@ -168,7 +168,7 @@ When **appending** (whether via `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=true` or v
 Producers MUST leave the SQL unmodified when any of the following holds:
 
 - `BEACON_DBM_PROPAGATION_MODE=disabled`.
-- The operation is not executed through a synchronous SQL client instrumentation supported by the adopting repository, or the normalized target database system (`db.system.name`, fallback `db.system`, normalized via `system_aliases`) is absent or blank. (If a span is attached to the operation, it MUST be `SpanKind.CLIENT`; static `service`-level metadata MUST still be injected when no active database span exists, such as during `prepare*` or when tracing is disabled.)
+- The operation is not executed through a supported synchronous client or a verified asynchronous submission boundary, or the normalized target database system (`db.system.name`, fallback `db.system`, normalized via `system_aliases`) is absent or blank. (If a span is attached to the operation, it MUST be `SpanKind.CLIENT`; static `service`-level metadata MUST still be injected when no active database span exists, such as during `prepare*` or when tracing is disabled.)
 - The SQL is null, empty, blank (ASCII whitespace only), or contains only `;` and ASCII whitespace.
 - The target database is `postgresql` and the SQL (ignoring leading ASCII whitespace) starts with `{` (driver escape syntax such as `{call ...}`).
 - Appending (via `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=true` or `prepend` fallback) to a statement whose final line contains an active single-line comment (`--` on all SQL engines, where `mysql` and `mariadb` require `--` to be followed by an ASCII whitespace or control character `U+0000`–`U+0020` or end-of-input; plus `#` for `mysql` and `mariadb`) without a following line terminator (`\n` on `mysql` and `mariadb`; `\n` or `\r` on other SQL engines) before the end of the SQL, or when quote/comment boundaries are unclosed or ambiguous at the end of the SQL (including an unclosed quote, quoted identifier, or `/*...*/` block comment, or on `mysql`/`mariadb` when `\` appears inside `'...'` or `"..."` without known `NO_BACKSLASH_ESCAPES` connection state).
@@ -187,6 +187,15 @@ Producers MUST leave the SQL unmodified when any of the following holds:
 - **Privacy and bind parameters**: Bind parameters (`db.query.parameter.*`), raw SQL literals, PII, and credentials MUST NEVER enter SQL comments. Bind-parameter capture settings remain independent and disabled by default.
 - **Operator notice**: SQL comments become part of the transmitted SQL text and are visible in database server logs, slow query logs, active session/process views, and statement digest tables.
 
+### Asynchronous submission
+
+An asynchronous driver MAY participate when the adopting repository verifies a synchronous point before enqueue or send where the producer controls the outbound SQL for one operation. Verification applies per driver version and API path, including pool wrappers. All existing mode, placement, privacy and skip rules apply. If this boundary is missing or unsafe, producers MUST skip injection even in `service` mode.
+
+- **Ownership**. For direct execution in `full` mode, resolve sampling and capture the operation’s own database `CLIENT` context at submission as specified above. Producers MUST NOT borrow a parent, sibling, connection or completion-time context, or create a second span for DBM. A missing or invalid context at an otherwise safe boundary allows only static metadata. If ownership or sampling is still unresolved, skip injection.
+- **Isolation**. Producers MUST annotate only an execution-local copy, preserve bindings and caller-owned options, and restore the caller’s active context on return or throw. Queued, overlapping and nested operations MUST retain independent SQL and span state even on the same connection. No dynamic comment may enter reusable state.
+- **Preparation**. Named, cached and implicitly prepared statements follow the prepared rule. Only a verified prepare boundary may add static metadata. Executing or reusing a prepared handle MUST NOT rewrite SQL. Skip injection if the driver’s preparation or cache behavior cannot be determined safely.
+- **Completion**. Producers MUST preserve return values, callback receiver, arguments and invocation behavior, Promise fulfillment and rejection, and synchronous throws. End each started database span and release its operation state exactly once on terminal success, failure or confirmed cancellation, including submission failure. Late signals MUST NOT end another span or end a span twice. DBM failures MUST leave the original call intact without retrying it.
+
 ## Conformance
 
 Use the [shared conformance vectors][vectors] to verify configuration parsing, 8-key formatting and encoding, placement rules, safety skip guards, plan-cache-sensitive engine downgrades, idempotency, prepared-statement downgrade, and sampled/unsampled `traceparent` emission.
@@ -199,5 +208,8 @@ Adopting language repositories MUST satisfy these verification gates before clai
 4. **Pooled prepared-statement reuse**: Execute a pooled prepared statement across two distinct request traces in `full` mode and verify zero `traceparent` leakage across requests.
 5. **Real-database smoke verification**: Execute representative statements against live PostgreSQL and MySQL servers (Phase 1 baseline engines), confirming successful query execution and observable comments in database-side query views or logs.
 
+Repositories claiming asynchronous support MUST also pass the [asynchronous vectors][async-vectors] and verify the lifecycle above with each claimed driver API against live databases. Use the shared SQL template and the indicated per-operation `client` context (null means no database span). Submit operations in order before delivering the listed signals, except that `reuse` follows successful preparation and sends no SQL text (`expected_sql: null`). Compare outbound SQL at submission and the ordered span endings, and verify unchanged inputs, span SQL, callback and Promise behavior, and cleanup after failure and cancellation. The vectors model the contract only. They establish no driver support.
+
+[async-vectors]: ../test-vectors/trace-dbm-context-propagation-async.json
 [alias-vectors]: ../test-vectors/trace-db-service-mapping.json
 [vectors]: ../test-vectors/trace-dbm-context-propagation.json
